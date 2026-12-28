@@ -1,0 +1,37 @@
+# API
+
+## secondtake
+
+### `encode(movie, ratio=None)`
+
+Compresses a movie and returns the content of an `.nbc` or `.nbl` file as `bytes`.
+
+- `movie`: array of `int16` or `uint16` in native byte order, with the shape (frames, height, width) and at most 2^24 pixels in a frame.
+- `ratio`: `None` keeps every pixel. A number from 1 makes the result at least that many times smaller than the array, with loss unless it can be that small without. A movie that cannot be made that small is stored without loss and is larger.
+
+Raises `ValueError` for another shape, type or ratio, and `MemoryError`. The result starts with `b"NBC3"` when nothing was lost and with `b"NBL1"` otherwise.
+
+### `decode(data, shape=None)`
+
+Returns the movie that `encode` stored, as an array of the same type and shape.
+
+- `data`: `bytes` or any buffer of bytes.
+- `shape`: when given, a movie of another shape is refused before it takes much memory.
+
+Raises `ValueError` when the data are damaged. The formats have no checksum, so some damage gives wrong pixels and no error.
+
+## secondtake.zarr
+
+### `SecondtakeCodec(ratio=None)`
+
+Serializer for Zarr format 3. Each chunk is a movie of (frames, height, width), stored as by `encode`. The name in the metadata is `secondtake`.
+
+## secondtake.numcodecs
+
+### `Secondtake(ratio=None)`
+
+Compressor for Zarr format 2 and other users of numcodecs, with the id `secondtake`. Chunks have to be contiguous in C order.
+
+## C
+
+[`nbc.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbc.h) and [`nbl.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbl.h) describe every function.

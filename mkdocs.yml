@@ -1,0 +1,41 @@
+site_name: secondtake
+site_description: Calcium and voltage imaging movies, 20 times smaller or bit for bit
+site_url: https://XHCFS.github.io/secondtake/
+repo_url: https://github.com/XHCFS/secondtake
+repo_name: XHCFS/secondtake
+strict: true
+exclude_docs: assets/banner-*.svg
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/movie-open-outline
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue
+      accent: blue
+      toggle: {icon: material/weather-night, name: Dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue
+      accent: blue
+      toggle: {icon: material/weather-sunny, name: Light}
+  features: [content.code.copy, navigation.footer, navigation.sections]
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: [.]
+      check_paths: true
+  - toc:
+      permalink: true
+nav:
+  - Getting started: index.md
+  - Guide: guide.md
+  - The fair rule: fair-rule.md
+  - Results: results.md
+  - API: api.md
+  - File formats: formats.md
+  - Questions: questions.md
+  - Citing: citing.md

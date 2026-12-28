@@ -1,0 +1,1 @@
+--8<-- "codec/FORMAT.md"
