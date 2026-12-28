@@ -1,0 +1,4 @@
+- What changes, and why:
+- [ ] `pytest` passes, and `make -C codec check` when C code changed
+- [ ] the changelog has a line when a user would notice
+- [ ] `nbc.c`, `nbl.c`, `nbl.h`, `rans.h` and `nbc_cli.c` are unchanged, or this is for the next version
