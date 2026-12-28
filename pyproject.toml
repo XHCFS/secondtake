@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77", "Cython>=3.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secondtake"
+version = "0.1.0"
+description = "Compression of calcium and voltage imaging movies, lossless or 20 times smaller, for Python, Zarr and NWB"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Saifelden Mohamed Ismail"}]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2"]
+keywords = ["calcium imaging", "voltage imaging", "two-photon", "compression", "zarr", "nwb"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: System :: Archiving :: Compression",
+]
+
+[project.urls]
+Documentation = "https://XHCFS.github.io/secondtake/"
+Source = "https://github.com/XHCFS/secondtake"
+Changelog = "https://github.com/XHCFS/secondtake/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+zarr = ["zarr>=3.5.0"]
+nwb = ["secondtake[zarr]", "hdmf-zarr>=0.14.1", "pynwb>=4.3.0"]
+test = ["secondtake[nwb]", "numcodecs>=0.18.0", "pytest>=9"]
+docs = ["mkdocs-material==9.8.3"]
+
+[project.entry-points."zarr.codecs"]
+secondtake = "secondtake.zarr:SecondtakeCodec"
+
+[project.entry-points."numcodecs.codecs"]
+secondtake = "secondtake.numcodecs:Secondtake"
+
+[tool.setuptools]
+packages = ["secondtake"]
+package-dir = {"" = "src"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
