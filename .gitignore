@@ -1,0 +1,8 @@
+__pycache__/
+*.egg-info/
+*.so
+/.venv/
+/build/
+/dist/
+/site/
+/src/secondtake/_nbc.c
