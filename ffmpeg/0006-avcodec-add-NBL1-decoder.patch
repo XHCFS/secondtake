@@ -1,0 +1,1206 @@
+From d2eeb075628a8dbfedf28a0b9fd9a5d27dda2796 Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Sun, 27 Dec 2026 19:21:28 +0100
+Subject: [PATCH 6/8] avcodec: add NBL1 decoder
+
+---
+ Changelog                 |    1 +
+ doc/APIchanges            |    3 +
+ doc/general_contents.texi |    2 +
+ libavcodec/Makefile       |    1 +
+ libavcodec/allcodecs.c    |    1 +
+ libavcodec/codec_desc.c   |    7 +
+ libavcodec/codec_id.h     |    1 +
+ libavcodec/nbl1dec.c      | 1076 +++++++++++++++++++++++++++++++++++++
+ libavcodec/version.h      |    2 +-
+ 9 files changed, 1093 insertions(+), 1 deletion(-)
+ create mode 100644 libavcodec/nbl1dec.c
+
+diff --git a/Changelog b/Changelog
+index 56925c2..045a17b 100644
+--- a/Changelog
++++ b/Changelog
+@@ -26,6 +26,7 @@ version <next>:
+ - VVC decoder supports multilayer bitstreams
+ - eac3_frame_merge bitstream filter
+ - NBC3 encoder and decoder
++- NBL1 decoder
+ 
+ version 9.1:
+ - ASTC image encoding and decoding via libastcenc, with .astc and KTX 1.0 muxers and demuxers
+diff --git a/doc/APIchanges b/doc/APIchanges
+index 14e1b50..443e3e4 100644
+--- a/doc/APIchanges
++++ b/doc/APIchanges
+@@ -2,6 +2,9 @@ The last version increases of all libraries were on 2026-06-23.
+ 
+ API changes, most recent first:
+ 
++2026-12-xx - xxxxxxxxxx - lavc 63.39.100 - codec_id.h
++  Add AV_CODEC_ID_NBL1.
++
+ 2026-12-xx - xxxxxxxxxx - lavc 63.38.100 - codec_id.h
+   Add AV_CODEC_ID_NBC3.
+ 
+diff --git a/doc/general_contents.texi b/doc/general_contents.texi
+index 260ae1e..624318b 100644
+--- a/doc/general_contents.texi
++++ b/doc/general_contents.texi
+@@ -1213,6 +1213,8 @@ following image formats are supported:
+ @item MPEG-4 part 2 Microsoft variant version 3  @tab  X  @tab  X
+ @item NBC3                   @tab  X  @tab  X
+     @tab lossless codec for microscope recordings (fourcc: NBC3)
++@item NBL1                   @tab     @tab  X
++    @tab lossy codec for microscope recordings
+ @item Newtek SpeedHQ               @tab  X  @tab  X
+ @item Nintendo Gamecube THP video  @tab     @tab  X
+ @item NotchLC                @tab     @tab  X
+diff --git a/libavcodec/Makefile b/libavcodec/Makefile
+index 06f945f..cadc921 100644
+--- a/libavcodec/Makefile
++++ b/libavcodec/Makefile
+@@ -623,6 +623,7 @@ OBJS-$(CONFIG_MWSC_DECODER)            += mwsc.o
+ OBJS-$(CONFIG_MXPEG_DECODER)           += mxpegdec.o
+ OBJS-$(CONFIG_NBC3_DECODER)            += nbc3dec.o nbc3.o
+ OBJS-$(CONFIG_NBC3_ENCODER)            += nbc3enc.o nbc3.o
++OBJS-$(CONFIG_NBL1_DECODER)            += nbl1dec.o nbc3dec.o nbc3.o
+ OBJS-$(CONFIG_NELLYMOSER_DECODER)      += nellymoserdec.o nellymoser.o
+ OBJS-$(CONFIG_NELLYMOSER_ENCODER)      += nellymoserenc.o nellymoser.o
+ OBJS-$(CONFIG_NOTCHLC_DECODER)         += notchlc.o
+diff --git a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
+index b0d4a16..3328cb5 100644
+--- a/libavcodec/allcodecs.c
++++ b/libavcodec/allcodecs.c
+@@ -243,6 +243,7 @@ extern const FFCodec ff_mwsc_decoder;
+ extern const FFCodec ff_mxpeg_decoder;
+ extern const FFCodec ff_nbc3_encoder;
+ extern const FFCodec ff_nbc3_decoder;
++extern const FFCodec ff_nbl1_decoder;
+ extern const FFCodec ff_notchlc_decoder;
+ extern const FFCodec ff_nuv_decoder;
+ extern const FFCodec ff_paf_video_decoder;
+diff --git a/libavcodec/codec_desc.c b/libavcodec/codec_desc.c
+index 797c08c..0a0348e 100644
+--- a/libavcodec/codec_desc.c
++++ b/libavcodec/codec_desc.c
+@@ -2024,6 +2024,13 @@ static const AVCodecDescriptor codec_descriptors[] = {
+         .long_name = NULL_IF_CONFIG_SMALL("NBC3 (lossless microscope recordings)"),
+         .props     = AV_CODEC_PROP_LOSSLESS,
+     },
++    {
++        .id        = AV_CODEC_ID_NBL1,
++        .type      = AVMEDIA_TYPE_VIDEO,
++        .name      = "nbl1",
++        .long_name = NULL_IF_CONFIG_SMALL("NBL1 (lossy microscope recordings)"),
++        .props     = AV_CODEC_PROP_LOSSY,
++    },
+ 
+     /* various PCM "codecs" */
+     {
+diff --git a/libavcodec/codec_id.h b/libavcodec/codec_id.h
+index 5719ebb..2c63055 100644
+--- a/libavcodec/codec_id.h
++++ b/libavcodec/codec_id.h
+@@ -328,6 +328,7 @@ enum AVCodecID {
+     AV_CODEC_ID_RW2,
+     AV_CODEC_ID_IMM6,
+     AV_CODEC_ID_NBC3,
++    AV_CODEC_ID_NBL1,
+ 
+     /* various PCM "codecs" */
+     AV_CODEC_ID_FIRST_AUDIO = 0x10000,     ///< A dummy id pointing at the start of audio codecs
+diff --git a/libavcodec/nbl1dec.c b/libavcodec/nbl1dec.c
+new file mode 100644
+index 0000000..077ed13
+--- /dev/null
++++ b/libavcodec/nbl1dec.c
+@@ -0,0 +1,1076 @@
++/*
++ * NBL1 decoder
++ * Copyright (c) 2026 Saifelden Mohamed Ismail
++ *
++ * This file is part of FFmpeg.
++ *
++ * FFmpeg is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * FFmpeg is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with FFmpeg; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ */
++
++#include <math.h>
++#include <string.h>
++
++#include "libavutil/frame.h"
++#include "libavutil/intfloat.h"
++#include "libavutil/intreadwrite.h"
++#include "libavutil/mathematics.h"
++#include "libavutil/mem.h"
++
++#include "avcodec.h"
++#include "bytestream.h"
++#include "codec_internal.h"
++#include "decode.h"
++#include "internal.h"
++#include "nbc3.h"
++
++/* every machine should decode the same samples
++ * so a product is rounded before something is added to it
++ * x87, the old math unit of 32-bit x86, keeps more digits anyway
++ * a few samples in a million differ by 1 there */
++#ifdef __clang__
++#pragma STDC FP_CONTRACT OFF
++#elif defined(__GNUC__)
++#pragma GCC optimize ("fp-contract=off")
++#elif defined(_MSC_VER)
++#pragma fp_contract (off)
++#endif
++
++/* NBL1 stores a microscope recording in a size chosen beforehand
++ * like MP3 for brain imaging, it loses detail
++ * but keeps the level of the noise and the signal of the cells
++ *
++ * a recording is cut into blocks of frames
++ * a block is one packet that describes it, then one packet for every 8 frames, a group
++ * the block packet gives no frame, a group packet gives up to 8
++ * extradata is the header of the stream, like the one of NBC3 with another tag
++ *
++ * what the encoder does to a group
++ * takes the mean of each pixel away and divides by its noise
++ * filters each frame, so that neighbours stop sharing noise
++ * takes the components away, strong signals like the blinking of a cell
++ * filters again
++ * turns the 8 frames into sums and differences, the Haar transform
++ * adds a random offset that the decoder knows and rounds to whole steps
++ * the decoder undoes all of it from last to first
++ *
++ * the rounding leaves noise that can look like a component and would change the signal of a cell
++ * so after the second filter is undone the decoder takes that part out, the projection
++ * and scales the rest up to keep the level of the noise */
++#define NBL1_TAG MKTAG('N', 'B', 'L', '1')
++
++#define GROUP        8  /* frames in a group, so each pixel has 8 places in it */
++#define TAPS         3
++#define PATCH        32 /* patches are 32 x 32 pixels, each has its own components */
++#define PATCH_PIXELS (PATCH * PATCH)
++#define MAX_FRAMES   (1 << 20)
++
++/* noise levels, 8 of them double the noise */
++#define STILL_LEVEL (-17) /* the pixel has the same value in the whole block */
++#define MAX_LEVEL   136
++
++/* bands, the places that share one step and one distribution
++ * 0 is the mean of 8 frames, 1 to 3 are differences over 8, 4 and 2 frames
++ * 4 is for the frames of a last group with fewer than 8, with the step of band 2 */
++#define BANDS     5
++#define STEPS     4
++#define POINTS    43 /* the distribution of a band is a curve through 43 points */
++#define MAX_POINT (1 << 28)
++
++/* rANS tables, one for each band and offset */
++#define KNOWN              255 /* most whole numbers with a symbol of their own */
++#define LOOK_BITS          8
++#define OFFSET_BITS        5
++#define OFFSETS            (1 << OFFSET_BITS)
++#define OFFSETS_PER_NUMBER 12  /* how many come from one 64-bit random number */
++
++/* large frames have four rANS states that take turns */
++#define STATES           4
++#define FOUR_STATES_FROM 16384
++
++/* first byte of a packet, 0 for a group */
++enum {
++    FLAG_BLOCK         = 1, /* always set in a block packet */
++    FLAG_LINEAR        = 2, /* numbers are only scaled, they don't follow the curve */
++    FLAG_NO_PROJECTION = 4, /* the decoder leaves the projection out */
++};
++
++/* straight lines through the points turn a value into its place on the normal distribution */
++typedef struct Curve {
++    double x[POINTS];             /* the value */
++    double z[POINTS];             /* its place, in standard deviations */
++    double share[POINTS];         /* how much of the band lies below it, 0 to 1 */
++    double area[POINTS];          /* integral of the share up to it */
++    double low_slope, high_slope; /* the lines go on like this outside the points */
++} Curve;
++
++typedef struct Symbol {
++    uint32_t start; /* sum of the frequencies before it */
++    uint32_t size;  /* its frequency, all of them add up to 2^20 */
++    float value;    /* what it decodes to, not set for the escape */
++} Symbol;
++
++typedef struct Band {
++    Curve curve;
++    double step;
++    int linear;                             /* see FLAG_LINEAR */
++    int first;                              /* smallest number with a symbol of its own */
++    int known;                              /* how many of them, the symbol after them is the escape */
++    uint8_t look[OFFSETS][1 << LOOK_BITS];  /* first symbol to try for the high bits of a slot */
++    Symbol symbol[OFFSETS][KNOWN + 1];
++} Band;
++
++typedef struct Filter {
++    float (*x)[TAPS]; /* taps along a row, one set for each strip of 32 columns */
++    float *gain;      /* one for each strip */
++    float y[TAPS];    /* taps along a column */
++    float *above;     /* the 3 rows above the present ones */
++} Filter;
++
++typedef struct Patch {
++    int first;          /* its first component */
++    int count;          /* how many it has */
++    int live;           /* pixels that are not still */
++    float scale[BANDS]; /* makes up for the noise that the projection takes out */
++} Patch;
++
++/* splitmix64, a random number generator */
++typedef struct Offsets {
++    uint64_t seed;
++    uint64_t bits; /* the offsets that are left of the present number */
++    int left;      /* how many */
++} Offsets;
++
++typedef struct NBL1Context {
++    int width, height, pixels;
++    int columns, patches; /* patches in a row and in the frame */
++    int sign_flip;        /* 0x8000 when the samples are signed, turns them into unsigned ones */
++    ptrdiff_t stride;     /* floats in a row of plane */
++
++    /* the present block */
++    uint32_t seed;        /* seeds the offsets, a hash of the block's samples */
++    int frames;
++    int group;            /* next group, -1 means no block yet or a damaged packet */
++    int live;             /* pixels that are not still */
++    int components;
++    int projected;        /* see FLAG_NO_PROJECTION */
++    uint8_t *still;       /* 1 when the pixel has the same value in every frame */
++    float *sd, *mean;     /* noise and mean of each pixel */
++    Filter filter[2];
++    Patch *patch;
++    int16_t *time;        /* a row for each frame with the strength of every component */
++    float *shrink;        /* multiplies the strength of a component, 1 over the length of its footprint */
++    float *footprint;     /* shape of the components, the first row of all in a patch, then the second */
++    float *orthonormal;   /* the same shapes made orthogonal with length 1 */
++    Band band[BANDS];
++
++    /* the present group */
++    float *plane;         /* 32 rows of the frame with 8 places for each pixel, and the 3 rows above */
++    AVFrame *frame[GROUP];
++    int ready, next;      /* frames that are decoded, the next one to give out */
++
++    /* the block packet holds small NBC3 movies, like the means as one frame */
++    NBC3Model model;
++    int16_t *side;
++} NBL1Context;
++
++static const uint8_t band_of[2][GROUP] = {
++    { 0, 3, 2, 3, 1, 3, 2, 3 },
++    { 4, 4, 4, 4, 4, 4, 4, 4 },
++};
++
++static const double lower_shares[POINTS / 2 - 1] = {
++    1e-5, 1e-4, 3e-4, 1e-3, 3e-3, .01, .02, .035, .06, .09, .13,
++    .17,  .21,  .25,  .29,  .33,  .37, .41, .45,  .48,
++};
++
++static double density(double z)
++{
++    double x = -z * z / 2048, s = 1;
++
++    if (fabs(z) > 9)
++        return 0;
++    for (int i = 10; i; i--)
++        s = 1 + s * x / i;
++    for (int i = 0; i < 10; i++)
++        s *= s;
++    return s * 0.3989422804014327;
++}
++
++static double normal(double z)
++{
++    double term = z, s = z;
++
++    if (fabs(z) > 9)
++        return z > 0;
++    for (int i = 3; fabs(term) > 1e-17 * fabs(s); i += 2) {
++        term *= z * z / i;
++        s    += term;
++    }
++    return av_clipd(.5 + density(z) * s, 0, 1);
++}
++
++static double normal_area(double z)
++{
++    return z < -9 ? 0 : z > 9 ? z : z * normal(z) + density(z);
++}
++
++static double normal_inverse(double share, double low, double high)
++{
++    for (int i = 0; i < 48; i++) {
++        double z = (low + high) / 2;
++        if (normal(z) < share)
++            low = z;
++        else
++            high = z;
++    }
++    return (low + high) / 2;
++}
++
++static void build_curve(Curve *c, const int32_t point[POINTS], double count)
++{
++    const int last = POINTS - 1;
++
++    for (int i = 0; i < POINTS; i++)
++        c->x[i] = point[i] / 256.;
++    for (int i = 0; i < POINTS / 2; i++) {
++        double share = i ? lower_shares[i - 1] : FFMIN(.5 / count, lower_shares[0] / 2);
++        c->z[i]        = normal_inverse(share, -9, 0);
++        c->z[last - i] = -c->z[i];
++    }
++    c->z[POINTS / 2] = 0;
++    for (int i = 0; i < POINTS; i++)
++        c->share[i] = normal(c->z[i]);
++
++    c->low_slope  = (c->z[1] - c->z[0]) / (c->x[1] - c->x[0] + .01);
++    c->high_slope = (c->z[last] - c->z[last - 1]) / (c->x[last] - c->x[last - 1] + .01);
++    c->area[0]    = normal_area(c->z[0]) / c->low_slope;
++    for (int i = 1; i < POINTS; i++) {
++        double width = c->x[i] - c->x[i - 1];
++        double rise  = c->z[i] - c->z[i - 1];
++        c->area[i] = c->area[i - 1];
++        if (width > 0)
++            c->area[i] += (normal_area(c->z[i]) - normal_area(c->z[i - 1])) * width / rise;
++    }
++}
++
++static double curve_place(const Curve *c, double x, int *point, double *slope)
++{
++    int i = POINTS - 1;
++
++    while (i > 0 && c->x[i] > x)
++        i--;
++    *point = i;
++    if (x < c->x[0])
++        *slope = c->low_slope;
++    else if (i == POINTS - 1)
++        *slope = c->high_slope;
++    else
++        *slope = (c->z[i + 1] - c->z[i]) / (c->x[i + 1] - c->x[i]);
++    return c->z[i] + (x - c->x[i]) * *slope;
++}
++
++static double curve_share(const Curve *c, double x)
++{
++    double slope;
++    int i;
++
++    return normal(curve_place(c, x, &i, &slope));
++}
++
++static double curve_area(const Curve *c, double x)
++{
++    double slope, z;
++    int i;
++
++    z = curve_place(c, x, &i, &slope);
++    return c->area[i] + (normal_area(z) - normal_area(c->z[i])) / slope;
++}
++
++static double value_that_keeps_curve(const Curve *c, double y, double step)
++{
++    double share = (curve_area(c, y + step / 2) - curve_area(c, y - step / 2)) / step;
++    double z;
++    int i = 0;
++
++    if (!(share > c->share[0]))
++        return c->x[0];
++    if (share >= c->share[POINTS - 1])
++        return c->x[POINTS - 1];
++    while (c->share[i + 1] <= share)
++        i++;
++    if (c->x[i + 1] == c->x[i])
++        return c->x[i];
++    z = normal_inverse(share, c->z[i], c->z[i + 1]);
++    return c->x[i] + (z - c->z[i]) * (c->x[i + 1] - c->x[i]) / (c->z[i + 1] - c->z[i]);
++}
++
++static double offset_value(int offset)
++{
++    return (offset + .5) / OFFSETS - .5;
++}
++
++static float number_value(const Band *b, double number, int offset)
++{
++    double y = (number - offset_value(offset)) * b->step;
++
++    if (b->linear)
++        return y / sqrt(1 + b->step * b->step / 12);
++    return value_that_keeps_curve(&b->curve, y, b->step);
++}
++
++static void build_symbols(const Band *b, int offset, Symbol *symbol, uint8_t *look)
++{
++    const int n = b->known;
++    const double least = 1. / (1 << NBC3_FREQ_BITS);
++    double p[KNOWN + 1], sum = 0;
++    double low = b->first - offset_value(offset);
++    double first = curve_share(&b->curve, (low - .5) * b->step), last = first;
++    uint32_t rest = 1 << NBC3_FREQ_BITS, start = 0;
++    int best = 0;
++
++    for (int s = 0; s < n; s++) {
++        double next = curve_share(&b->curve, (low + s + .5) * b->step);
++        p[s] = FFMAX(next - last, least);
++        sum += p[s];
++        last = next;
++    }
++    p[n] = FFMAX(first + 1 - last, least);
++    sum += p[n];
++
++    for (int s = 0; s <= n; s++) {
++        if (p[s] > p[best])
++            best = s;
++        symbol[s].size = 1 + (uint32_t)(p[s] / sum * ((1 << NBC3_FREQ_BITS) - n - 1));
++        rest -= symbol[s].size;
++    }
++    symbol[best].size += rest;
++    for (int s = 0; s <= n; s++) {
++        symbol[s].start = start;
++        start += symbol[s].size;
++        if (s < n)
++            symbol[s].value = number_value(b, b->first + s, offset);
++    }
++    for (int j = 0, s = 0; j < 1 << LOOK_BITS; j++) {
++        while (symbol[s].start + symbol[s].size <= (uint32_t)j << (NBC3_FREQ_BITS - LOOK_BITS))
++            s++;
++        look[j] = s;
++    }
++}
++
++static void build_band(Band *b)
++{
++    const double *x = b->curve.x;
++    double middle = floor(x[POINTS / 2] / b->step + .5);
++    double low    = floor(x[0] / b->step - .5);
++    double high   = ceil(x[POINTS - 1] / b->step + .5);
++
++    low      = FFMAX(low,  middle - KNOWN / 2);
++    high     = FFMIN(high, middle + KNOWN / 2);
++    b->first = low;
++    b->known = high - low + 1;
++    for (int j = 0; j < OFFSETS; j++)
++        build_symbols(b, j, b->symbol[j], b->look[j]);
++}
++
++static int64_t get_number(GetByteContext *gb)
++{
++    int64_t v = 0;
++
++    for (int shift = 0; shift < 35 && bytestream2_get_bytes_left(gb); shift += 7) {
++        int c = bytestream2_get_byteu(gb);
++        v |= (int64_t)(c & 127) << shift;
++        if (c < 128)
++            return v;
++    }
++    return AVERROR_INVALIDDATA;
++}
++
++static float get_float(GetByteContext *gb)
++{
++    return av_int2float(bytestream2_get_le32(gb));
++}
++
++static int decode_movie(NBL1Context *s, GetByteContext *gb, int16_t *out,
++                        int frames, int64_t height, int width)
++{
++    NBC3Model *m = &s->model;
++    int ret;
++
++    if (height > NBC3_MAX_PIXELS / width)
++        return AVERROR_INVALIDDATA;
++    ret = ff_nbc3_init(m, width, height, 1);
++    m->frames = 0;
++    for (int t = 0; t < frames && ret >= 0; t++) {
++        int64_t size = get_number(gb);
++        if (size < 0 || size > bytestream2_get_bytes_left(gb)) {
++            ret = AVERROR_INVALIDDATA;
++            break;
++        }
++        ret = ff_nbc3_decode_packet(m, gb->buffer, size);
++        bytestream2_skipu(gb, size);
++        for (int i = 0; i < m->pixels && ret >= 0; i++)
++            *out++ = m->now[i] - 0x8000;
++    }
++    ff_nbc3_uninit(m);
++    return ret;
++}
++
++static int decode_stackable_movie(NBL1Context *s, GetByteContext *gb, int16_t *out,
++                                  int frames, int height, int width)
++{
++    int stacked = bytestream2_get_byte(gb);
++
++    if (stacked > 1)
++        return AVERROR_INVALIDDATA;
++    if (stacked)
++        return decode_movie(s, gb, out, 1, (int64_t)frames * height, width);
++    return decode_movie(s, gb, out, frames, height, width);
++}
++
++static int decode_points(GetByteContext *gb, int32_t point[POINTS])
++{
++    int64_t v = 0;
++
++    for (int i = 0; i < POINTS; i++) {
++        int64_t n = get_number(gb);
++        if (n < 0)
++            return n;
++        v = i ? v + n : n & 1 ? -(n >> 1) - 1 : n >> 1;
++        if (FFABS(v) > MAX_POINT)
++            return AVERROR_INVALIDDATA;
++        point[i] = v;
++    }
++    return 0;
++}
++
++static void decode_filter(GetByteContext *gb, Filter *f, int columns)
++{
++    for (int k = 0; k < columns; k++) {
++        for (int j = 0; j < TAPS; j++)
++            f->x[k][j] = (int16_t)bytestream2_get_le16(gb) / 4096.f;
++        f->gain[k] = get_float(gb);
++    }
++    for (int j = 0; j < TAPS; j++)
++        f->y[j] = (int16_t)bytestream2_get_le16(gb) / 4096.f;
++}
++
++static int decode_noise(NBL1Context *s, GetByteContext *gb)
++{
++    static const float eighth_power[8] = {
++        1,          1.0905077f, 1.1892071f, 1.2968396f,
++        1.4142135f, 1.5422108f, 1.6817929f, 1.8340081f,
++    };
++    int ret = decode_movie(s, gb, s->side, 1, s->height, s->width);
++
++    if (ret < 0)
++        return ret;
++    s->live = 0;
++    for (int p = 0; p < s->patches; p++)
++        s->patch[p].live = 0;
++    for (int y = 0, i = 0; y < s->height; y++)
++        for (int x = 0; x < s->width; x++, i++) {
++            int level = s->side[i];
++            if (level < STILL_LEVEL || level > MAX_LEVEL)
++                return AVERROR_INVALIDDATA;
++            s->still[i] = level == STILL_LEVEL;
++            s->sd[i]    = s->still[i] ? 0 : ldexpf(eighth_power[level & 7], level >> 3);
++            s->live    += !s->still[i];
++            s->patch[y / PATCH * s->columns + x / PATCH].live += !s->still[i];
++        }
++    return 0;
++}
++
++static int decode_mean(NBL1Context *s, GetByteContext *gb, float step, int32_t first)
++{
++    int ret = decode_movie(s, gb, s->side, 1, s->height, s->width);
++
++    if (ret < 0)
++        return ret;
++    for (int i = 0; i < s->pixels; i++) {
++        float mean = ((double)first + (uint16_t)s->side[i]) * step;
++        s->mean[i] = mean + s->sign_flip;
++    }
++    if (s->live == s->pixels)
++        return 0;
++    ret = decode_movie(s, gb, s->side, 1, 1, s->pixels - s->live);
++    if (ret < 0)
++        return ret;
++    for (int i = 0, k = 0; i < s->pixels; i++)
++        if (s->still[i])
++            s->mean[i] = (uint16_t)s->side[k++] ^ s->sign_flip;
++    return 0;
++}
++
++static av_always_inline size_t footprint_row(const Patch *p, int k, int y)
++{
++    return p->first * (size_t)PATCH_PIXELS + (y * p->count + k) * PATCH;
++}
++
++static void scale_footprints(NBL1Context *s, const Patch *p, const int16_t *space, float unit)
++{
++    for (int k = 0; k < p->count; k++, space += PATCH_PIXELS) {
++        int64_t square = 0;
++        for (int i = 0; i < PATCH_PIXELS; i++)
++            square += space[i] * space[i];
++        s->shrink[p->first + k] = square ? 1 / sqrt(square) : 0;
++        for (int y = 0; y < PATCH; y++) {
++            float *to = s->footprint + footprint_row(p, k, y);
++            for (int x = 0; x < PATCH; x++)
++                to[x] = space[y * PATCH + x] * unit;
++        }
++    }
++}
++
++static void remove_part(double v[PATCH_PIXELS], const float *q, int stride)
++{
++    double dot = 0;
++
++    for (int y = 0; y < PATCH; y++)
++        for (int x = 0; x < PATCH; x++)
++            dot += v[y * PATCH + x] * q[y * stride + x];
++    for (int y = 0; y < PATCH; y++)
++        for (int x = 0; x < PATCH; x++)
++            v[y * PATCH + x] -= dot * q[y * stride + x];
++}
++
++static int make_orthonormal(NBL1Context *s, const Patch *p, const int16_t *space)
++{
++    int kept[PATCH_PIXELS], used = 0;
++
++    for (int k = 0; k < p->count; k++, space += PATCH_PIXELS) {
++        double v[PATCH_PIXELS], before = 0, after = 0, scale;
++        for (int i = 0; i < PATCH_PIXELS; i++) {
++            v[i]    = space[i];
++            before += v[i] * v[i];
++        }
++        for (int j = 0; j < 2 * used; j++)
++            remove_part(v, s->orthonormal + footprint_row(p, kept[j % used], 0), p->count * PATCH);
++        for (int i = 0; i < PATCH_PIXELS; i++)
++            after += v[i] * v[i];
++        scale = after > 1e-6 * before ? 1 / sqrt(after) : 0;
++        if (scale > 0)
++            kept[used++] = k;
++        for (int i = 0; i < PATCH_PIXELS; i++)
++            s->orthonormal[footprint_row(p, k, i / PATCH) + i % PATCH] = v[i] * scale;
++    }
++    return used;
++}
++
++static void free_components(NBL1Context *s)
++{
++    av_freep(&s->time);
++    av_freep(&s->shrink);
++    av_freep(&s->footprint);
++    av_freep(&s->orthonormal);
++}
++
++static int decode_components(NBL1Context *s, GetByteContext *gb, const uint16_t share[BANDS])
++{
++    float unit = get_float(gb);
++    int16_t *space;
++    int ret;
++
++    free_components(s);
++    s->components = 0;
++    for (int p = 0; p < s->patches; p++) {
++        int64_t count = get_number(gb);
++        if (count < 0 || count > PATCH_PIXELS)
++            return AVERROR_INVALIDDATA;
++        s->patch[p].first = s->components;
++        s->patch[p].count = count;
++        s->components    += count;
++    }
++    if (!s->components)
++        return 0;
++
++    s->time = av_malloc_array(s->components, s->frames * sizeof(*s->time));
++    space   = av_malloc_array(s->components, PATCH_PIXELS * sizeof(*space));
++    if (!s->time || !space) {
++        ret = AVERROR(ENOMEM);
++        goto end;
++    }
++    ret = decode_stackable_movie(s, gb, s->time, s->frames, 1, s->components);
++    if (ret < 0)
++        goto end;
++    ret = decode_stackable_movie(s, gb, space, s->components, PATCH, PATCH);
++    if (ret < 0)
++        goto end;
++
++    s->shrink      = av_malloc_array(s->components, sizeof(*s->shrink));
++    s->footprint   = av_malloc_array(s->components, PATCH_PIXELS * sizeof(*s->footprint));
++    s->orthonormal = av_malloc_array(s->components, PATCH_PIXELS * sizeof(*s->orthonormal));
++    if (!s->shrink || !s->footprint || !s->orthonormal) {
++        ret = AVERROR(ENOMEM);
++        goto end;
++    }
++    for (int i = 0; i < s->patches; i++) {
++        Patch *p = &s->patch[i];
++        const int16_t *from = space + (size_t)p->first * PATCH_PIXELS;
++        double part = 0;
++        scale_footprints(s, p, from, unit);
++        if (s->projected && p->live)
++            part = (double)make_orthonormal(s, p, from) / p->live;
++        for (int b = 0; b < BANDS; b++)
++            p->scale[b] = 1 / sqrt(FFMAX(1 - part * (1 - share[b] / 65535.), 1e-6));
++    }
++end:
++    av_free(space);
++    return ret;
++}
++
++static int frames_in_band(int frames, int band)
++{
++    static const uint8_t places[STEPS] = { 1, 1, 2, 4 };
++
++    return band < STEPS ? frames / GROUP * places[band] : frames % GROUP;
++}
++
++static int decode_block(NBL1Context *s, GetByteContext *gb, int flags)
++{
++    int32_t point[BANDS][POINTS];
++    uint16_t share[BANDS];
++    uint32_t frames;
++    float mean_step;
++    int32_t mean_first;
++    int ret;
++
++    s->seed = bytestream2_get_le32(gb);
++    frames  = bytestream2_get_le32(gb);
++    if (!frames || frames > MAX_FRAMES)
++        return AVERROR_INVALIDDATA;
++    s->frames    = frames;
++    s->projected = !(flags & FLAG_NO_PROJECTION);
++    for (int b = 0; b < STEPS; b++) {
++        s->band[b].step = get_float(gb);
++        if (!(s->band[b].step >= 1. / 64 && s->band[b].step <= 65536))
++            return AVERROR_INVALIDDATA;
++    }
++    s->band[4].step = s->band[2].step;
++    for (int b = 0; b < BANDS; b++)
++        share[b] = bytestream2_get_le16(gb);
++    for (int b = 0; b < BANDS; b++)
++        if (frames_in_band(s->frames, b)) {
++            ret = decode_points(gb, point[b]);
++            if (ret < 0)
++                return ret;
++        }
++    decode_filter(gb, &s->filter[0], s->columns);
++    decode_filter(gb, &s->filter[1], s->columns);
++    mean_step  = get_float(gb);
++    mean_first = bytestream2_get_le32(gb);
++
++    ret = decode_noise(s, gb);
++    if (ret < 0)
++        return ret;
++    ret = decode_mean(s, gb, mean_step, mean_first);
++    if (ret < 0)
++        return ret;
++    ret = decode_components(s, gb, share);
++    if (ret < 0)
++        return ret;
++    if (bytestream2_get_bytes_left(gb))
++        return AVERROR_INVALIDDATA;
++
++    for (int b = 0; b < BANDS; b++) {
++        double count = (double)frames_in_band(s->frames, b) * s->live;
++        s->band[b].linear = flags & FLAG_LINEAR;
++        if (count) {
++            build_curve(&s->band[b].curve, point[b], count);
++            build_band(&s->band[b]);
++        }
++    }
++    return 0;
++}
++
++static av_always_inline int next_offset(Offsets *o)
++{
++    int offset;
++
++    if (!o->left) {
++        uint64_t z = o->seed += UINT64_C(0x9E3779B97F4A7C15);
++        z       = (z ^ z >> 30) * UINT64_C(0xBF58476D1CE4E5B9);
++        z       = (z ^ z >> 27) * UINT64_C(0x94D049BB133111EB);
++        o->bits = z ^ z >> 31;
++        o->left = OFFSETS_PER_NUMBER;
++    }
++    offset    = o->bits & (OFFSETS - 1);
++    o->bits >>= OFFSET_BITS;
++    o->left--;
++    return offset;
++}
++
++static av_always_inline float decode_value(const Band *b, int offset, uint64_t *state,
++                                           GetByteContext *gb)
++{
++    uint32_t slot = *state & ((1 << NBC3_FREQ_BITS) - 1), number;
++    int i = b->look[offset][slot >> (NBC3_FREQ_BITS - LOOK_BITS)];
++    const Symbol *symbol = &b->symbol[offset][i];
++
++    while (slot - symbol->start >= symbol->size)
++        symbol++;
++    *state = symbol->size * (*state >> NBC3_FREQ_BITS) + slot - symbol->start;
++    nbc3_refill(state, gb);
++    if (symbol != &b->symbol[offset][b->known])
++        return symbol->value;
++
++    number   = *state & 0xFFFF;
++    *state >>= 16;
++    nbc3_refill(state, gb);
++    number  |= (uint32_t)(*state & 0xFFFF) << 16;
++    *state >>= 16;
++    nbc3_refill(state, gb);
++    return number_value(b, (int32_t)number, offset);
++}
++
++static av_always_inline float *plane_row(const NBL1Context *s, int y)
++{
++    return s->plane + (y + TAPS) * s->stride + TAPS * GROUP;
++}
++
++static void decode_strip(NBL1Context *s, GetByteContext *gb, uint64_t state[STATES], int states,
++                         Offsets *offsets, int n, int y0, int rows)
++{
++    const uint8_t *band = band_of[n < GROUP];
++
++    for (int y = 0; y < rows; y++) {
++        const uint8_t *still = s->still + (y0 + y) * s->width;
++        float *p = plane_row(s, y);
++        memset(p, 0, (s->stride - TAPS * GROUP) * sizeof(*p));
++        for (int x = 0; x < s->width; x++, p += GROUP)
++            for (int c = 0; c < GROUP; c++) {
++                int offset = next_offset(offsets);
++                if (c < n && !still[x])
++                    p[c] = decode_value(&s->band[band[c]], offset, &state[c % states], gb);
++            }
++    }
++}
++
++static void clear_still(const NBL1Context *s, int y, float *row)
++{
++    const uint8_t *still = s->still + y * s->width;
++
++    for (int x = 0; x < s->width; x++)
++        if (still[x])
++            memset(row + x * GROUP, 0, GROUP * sizeof(*row));
++}
++
++static void undo_filter(const NBL1Context *s, const Filter *f, int y0, int rows)
++{
++    const size_t above = TAPS * s->stride * sizeof(*s->plane);
++
++    memcpy(s->plane, f->above, above);
++    for (int y = 0; y < rows; y++) {
++        float *p = plane_row(s, y);
++        const float *p1 = p - s->stride, *p2 = p1 - s->stride, *p3 = p2 - s->stride;
++        for (int k = 0; k < s->columns; k++)
++            for (int i = k * PATCH * GROUP; i < (k + 1) * PATCH * GROUP; i++)
++                p[i] = p[i] * f->gain[k] - f->y[2] * p3[i] - f->y[1] * p2[i] - f->y[0] * p1[i];
++        clear_still(s, y0 + y, p);
++    }
++    memcpy(f->above, s->plane + rows * s->stride, above);
++
++    for (int y = 0; y < rows; y++) {
++        const uint8_t *still = s->still + (y0 + y) * s->width;
++        float *p = plane_row(s, y);
++        for (int x = 0; x < s->width; x++, p += GROUP) {
++            const float *tap = f->x[x / PATCH];
++            if (still[x])
++                continue;
++            for (int c = 0; c < GROUP; c++)
++                p[c] = p[c] - tap[2] * p[c - 3 * GROUP] - tap[1] * p[c - 2 * GROUP] - tap[0] * p[c - GROUP];
++        }
++    }
++}
++
++static void combine(const float *row, const float (*weight)[GROUP], int count,
++                    float sum[PATCH][GROUP])
++{
++    memset(sum, 0, PATCH * sizeof(*sum));
++    for (int k = 0; k < count; k++, row += PATCH)
++        for (int x = 0; x < PATCH; x++)
++            for (int c = 0; c < GROUP; c++)
++                sum[x][c] += row[x] * weight[k][c];
++}
++
++static void project(NBL1Context *s, const Patch *p, const uint8_t *band, int x0, int rows)
++{
++    float weight[PATCH_PIXELS][GROUP], sum[PATCH][GROUP];
++
++    memset(weight, 0, p->count * sizeof(*weight));
++    for (int y = 0; y < rows; y++) {
++        const float *row = plane_row(s, y) + x0 * GROUP;
++        const float *q   = s->orthonormal + footprint_row(p, 0, y);
++        for (int k = 0; k < p->count; k++, q += PATCH)
++            for (int x = 0; x < PATCH; x++)
++                for (int c = 0; c < GROUP; c++)
++                    weight[k][c] += q[x] * row[x * GROUP + c];
++    }
++    for (int y = 0; y < rows; y++) {
++        float *row = plane_row(s, y) + x0 * GROUP;
++        combine(s->orthonormal + footprint_row(p, 0, y), weight, p->count, sum);
++        for (int x = 0; x < PATCH; x++)
++            for (int c = 0; c < GROUP; c++)
++                row[x * GROUP + c] = (row[x * GROUP + c] - sum[x][c]) * p->scale[band[c]];
++    }
++}
++
++static void undo_haar(NBL1Context *s, int rows)
++{
++    static const uint8_t pair[7][2] = {
++        { 0, 4 }, { 4, 6 }, { 0, 2 }, { 6, 7 }, { 4, 5 }, { 2, 3 }, { 0, 1 },
++    };
++
++    for (int y = 0; y < rows; y++) {
++        float *p = plane_row(s, y);
++        for (int x = 0; x < s->width; x++, p += GROUP)
++            for (int k = 0; k < 7; k++) {
++                float a = p[pair[k][0]], b = p[pair[k][1]];
++                p[pair[k][0]] = (a + b) * (float)M_SQRT1_2;
++                p[pair[k][1]] = (a - b) * (float)M_SQRT1_2;
++            }
++    }
++}
++
++static void add_components(NBL1Context *s, const Patch *p, int n, int x0, int rows)
++{
++    const int16_t *time = s->time + (size_t)s->group * GROUP * s->components + p->first;
++    float weight[PATCH_PIXELS][GROUP], sum[PATCH][GROUP];
++
++    for (int k = 0; k < p->count; k++)
++        for (int c = 0; c < GROUP; c++)
++            weight[k][c] = c < n ? time[(size_t)c * s->components + k] * s->shrink[p->first + k] : 0;
++    for (int y = 0; y < rows; y++) {
++        float *row = plane_row(s, y) + x0 * GROUP;
++        combine(s->footprint + footprint_row(p, 0, y), weight, p->count, sum);
++        for (int x = 0; x < PATCH; x++)
++            for (int c = 0; c < GROUP; c++)
++                row[x * GROUP + c] += sum[x][c];
++    }
++}
++
++static void write_strip(const NBL1Context *s, int n, int y0, int rows)
++{
++    for (int y = 0; y < rows; y++) {
++        const float *p = plane_row(s, y);
++        for (int x = 0; x < s->width; x++, p += GROUP) {
++            int i = (y0 + y) * s->width + x;
++            for (int c = 0; c < n; c++) {
++                const AVFrame *f = s->frame[c];
++                float v = p[c] * s->sd[i] + s->mean[i];
++                v = FFMAX(v, 0);
++                v = FFMIN(v, UINT16_MAX);
++                AV_WL16(f->data[0] + (y0 + y) * f->linesize[0] + 2 * x, (int)(v + .5f) ^ s->sign_flip);
++            }
++        }
++    }
++}
++
++static int decode_group(NBL1Context *s, GetByteContext *gb, int n)
++{
++    const int states = s->pixels < FOUR_STATES_FROM ? 1 : STATES;
++    const uint64_t last = states == 1 ? NBC3_RANS_FIRST : NBC3_RANS_LOW;
++    const uint8_t *band = band_of[n < GROUP];
++    Offsets offsets = { (uint64_t)s->seed << 32 | s->group };
++    uint64_t state[STATES];
++
++    if (states == 1)
++        state[0] = nbc3_read_state(gb);
++    else
++        for (int k = 0; k < STATES; k++)
++            state[k] = bytestream2_get_le64(gb);
++    if (bytestream2_get_bytes_left(gb) % 4)
++        return AVERROR_INVALIDDATA;
++
++    for (int i = 0; i < FF_ARRAY_ELEMS(s->filter); i++)
++        memset(s->filter[i].above, 0, TAPS * s->stride * sizeof(*s->filter[i].above));
++    for (int y0 = 0; y0 < s->height; y0 += PATCH) {
++        const Patch *patch = s->patch + y0 / PATCH * s->columns;
++        int rows = FFMIN(PATCH, s->height - y0);
++
++        for (int k = 0; k < states; k++)
++            if (state[k] < last)
++                return AVERROR_INVALIDDATA;
++        decode_strip(s, gb, state, states, &offsets, n, y0, rows);
++        undo_filter(s, &s->filter[1], y0, rows);
++        for (int k = 0; k < s->columns && s->projected; k++)
++            if (patch[k].count)
++                project(s, &patch[k], band, k * PATCH, rows);
++        if (n == GROUP)
++            undo_haar(s, rows);
++        for (int k = 0; k < s->columns; k++)
++            if (patch[k].count)
++                add_components(s, &patch[k], n, k * PATCH, rows);
++        undo_filter(s, &s->filter[0], y0, rows);
++        write_strip(s, n, y0, rows);
++    }
++    for (int k = 0; k < states; k++)
++        if (state[k] != last)
++            return AVERROR_INVALIDDATA;
++    return bytestream2_get_bytes_left(gb) ? AVERROR_INVALIDDATA : 0;
++}
++
++static void drop_frames(NBL1Context *s)
++{
++    for (int i = 0; i < GROUP; i++)
++        av_frame_unref(s->frame[i]);
++    s->ready = s->next = 0;
++}
++
++static int decode_packet(AVCodecContext *avctx, const AVPacket *pkt)
++{
++    NBL1Context *s = avctx->priv_data;
++    GetByteContext gb;
++    int flags, left, ret;
++
++    bytestream2_init(&gb, pkt->data, pkt->size);
++    flags = bytestream2_get_byte(&gb);
++    left  = s->group < 0 ? 0 : s->frames - s->group * GROUP;
++    if (flags & FLAG_BLOCK && flags <= (FLAG_BLOCK | FLAG_LINEAR | FLAG_NO_PROJECTION)) {
++        if (left > 0)
++            av_log(avctx, AV_LOG_WARNING, "%d frames are missing\n", left);
++        s->group = 0;
++        return decode_block(s, &gb, flags);
++    }
++    if (flags || left <= 0)
++        return AVERROR_INVALIDDATA;
++
++    left = FFMIN(left, GROUP);
++    for (int c = 0; c < left; c++) {
++        AVFrame *f = s->frame[c];
++        int64_t from = av_rescale(pkt->duration, c, left);
++        ret = ff_get_buffer(avctx, f, 0);
++        if (ret < 0)
++            return ret;
++        if (f->pts != AV_NOPTS_VALUE)
++            f->pts = av_sat_add64(f->pts, from);
++        f->duration  = av_rescale(pkt->duration, c + 1, left) - from;
++        f->pict_type = AV_PICTURE_TYPE_P;
++    }
++    if (!s->group) {
++        s->frame[0]->flags    |= AV_FRAME_FLAG_KEY;
++        s->frame[0]->pict_type = AV_PICTURE_TYPE_I;
++    }
++    ret = decode_group(s, &gb, left);
++    if (ret < 0)
++        return ret;
++    s->group++;
++    s->ready = left;
++    s->next  = 0;
++    return 0;
++}
++
++static int nbl1_receive_frame(AVCodecContext *avctx, AVFrame *frame)
++{
++    NBL1Context *s = avctx->priv_data;
++    AVPacket *pkt = avctx->internal->in_pkt;
++
++    while (s->next == s->ready) {
++        int ret = ff_decode_get_packet(avctx, pkt);
++        if (ret < 0)
++            return ret;
++        ret = decode_packet(avctx, pkt);
++        av_packet_unref(pkt);
++        if (ret < 0) {
++            drop_frames(s);
++            s->group = -1;
++            return ret;
++        }
++    }
++    av_frame_move_ref(frame, s->frame[s->next++]);
++    return 0;
++}
++
++static av_cold int nbl1_decode_init(AVCodecContext *avctx)
++{
++    NBL1Context *s = avctx->priv_data;
++    int is_signed = ff_nbc3_decode_header(avctx, NBL1_TAG);
++
++    if (is_signed < 0)
++        return is_signed;
++    s->width     = avctx->width;
++    s->height    = avctx->height;
++    s->pixels    = s->width * s->height;
++    s->columns   = (s->width + PATCH - 1) / PATCH;
++    s->patches   = (s->height + PATCH - 1) / PATCH * s->columns;
++    s->stride    = (s->columns * PATCH + TAPS) * GROUP;
++    s->sign_flip = is_signed ? 0x8000 : 0;
++    s->group     = -1;
++
++    s->still = av_malloc(s->pixels);
++    s->sd    = av_malloc_array(s->pixels, sizeof(*s->sd));
++    s->mean  = av_malloc_array(s->pixels, sizeof(*s->mean));
++    s->side  = av_malloc_array(s->pixels, sizeof(*s->side));
++    s->patch = av_calloc(s->patches, sizeof(*s->patch));
++    s->plane = av_calloc(s->stride, (TAPS + PATCH) * sizeof(*s->plane));
++    if (!s->still || !s->sd || !s->mean || !s->side || !s->patch || !s->plane)
++        return AVERROR(ENOMEM);
++    for (int i = 0; i < FF_ARRAY_ELEMS(s->filter); i++) {
++        Filter *f = &s->filter[i];
++        f->x     = av_malloc_array(s->columns, sizeof(*f->x));
++        f->gain  = av_malloc_array(s->columns, sizeof(*f->gain));
++        f->above = av_malloc_array(s->stride, TAPS * sizeof(*f->above));
++        if (!f->x || !f->gain || !f->above)
++            return AVERROR(ENOMEM);
++    }
++    for (int i = 0; i < GROUP; i++) {
++        s->frame[i] = av_frame_alloc();
++        if (!s->frame[i])
++            return AVERROR(ENOMEM);
++    }
++    return 0;
++}
++
++static av_cold int nbl1_decode_close(AVCodecContext *avctx)
++{
++    NBL1Context *s = avctx->priv_data;
++
++    free_components(s);
++    av_freep(&s->still);
++    av_freep(&s->sd);
++    av_freep(&s->mean);
++    av_freep(&s->side);
++    av_freep(&s->patch);
++    av_freep(&s->plane);
++    for (int i = 0; i < FF_ARRAY_ELEMS(s->filter); i++) {
++        av_freep(&s->filter[i].x);
++        av_freep(&s->filter[i].gain);
++        av_freep(&s->filter[i].above);
++    }
++    for (int i = 0; i < GROUP; i++)
++        av_frame_free(&s->frame[i]);
++    return 0;
++}
++
++static av_cold void nbl1_decode_flush(AVCodecContext *avctx)
++{
++    NBL1Context *s = avctx->priv_data;
++
++    drop_frames(s);
++    s->group = -1;
++}
++
++const FFCodec ff_nbl1_decoder = {
++    .p.name         = "nbl1",
++    CODEC_LONG_NAME("NBL1 (lossy microscope recordings)"),
++    .p.type         = AVMEDIA_TYPE_VIDEO,
++    .p.id           = AV_CODEC_ID_NBL1,
++    .priv_data_size = sizeof(NBL1Context),
++    .init           = nbl1_decode_init,
++    .close          = nbl1_decode_close,
++    .flush          = nbl1_decode_flush,
++    FF_CODEC_RECEIVE_FRAME_CB(nbl1_receive_frame),
++    .p.capabilities = AV_CODEC_CAP_DR1,
++    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
++};
+diff --git a/libavcodec/version.h b/libavcodec/version.h
+index 0fae3d0..f2f14ea 100644
+--- a/libavcodec/version.h
++++ b/libavcodec/version.h
+@@ -29,7 +29,7 @@
+ 
+ #include "version_major.h"
+ 
+-#define LIBAVCODEC_VERSION_MINOR  38
++#define LIBAVCODEC_VERSION_MINOR  39
+ #define LIBAVCODEC_VERSION_MICRO 100
+ 
+ #define LIBAVCODEC_VERSION_INT  AV_VERSION_INT(LIBAVCODEC_VERSION_MAJOR, \

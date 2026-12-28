@@ -1,0 +1,253 @@
+From 0f6959233de7eadfd277a07c6deff122cf013696 Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Sun, 27 Dec 2026 19:21:28 +0100
+Subject: [PATCH 5/8] avcodec/nbc3dec: share header and packet decoding
+
+---
+ libavcodec/nbc3.h    | 31 +++++++++++++++
+ libavcodec/nbc3dec.c | 91 +++++++++++++++++++++++---------------------
+ 2 files changed, 78 insertions(+), 44 deletions(-)
+
+diff --git a/libavcodec/nbc3.h b/libavcodec/nbc3.h
+index 77de42c..a1fcc8d 100644
+--- a/libavcodec/nbc3.h
++++ b/libavcodec/nbc3.h
+@@ -28,6 +28,8 @@
+ #include "libavutil/common.h"
+ #include "libavutil/macros.h"
+ 
++#include "avcodec.h"
++#include "bytestream.h"
+ #include "mathops.h"
+ 
+ /* NBC3 stores a microscope recording without losing a bit
+@@ -113,6 +115,35 @@ void ff_nbc3_key_end(NBC3Model *m);
+ void ff_nbc3_frame_begin(NBC3Model *m);
+ void ff_nbc3_frame_end(NBC3Model *m);
+ 
++/* sets the frame size and the pixel format from the extradata
++ * returns 1 when the samples are signed, 0 when they are not */
++int ff_nbc3_decode_header(AVCodecContext *avctx, uint32_t tag);
++
++/* m->now holds the pixels of the frame until the next packet
++ * after a damaged packet only a key frame is accepted */
++int ff_nbc3_decode_packet(NBC3Model *m, const uint8_t *data, int size);
++
++/* the first rANS state of a packet, 5 to 8 bytes so that whole words follow it
++ * 0 when the packet is too short, a valid state is never 0 */
++static av_always_inline uint64_t nbc3_read_state(GetByteContext *gb)
++{
++    int size = bytestream2_get_bytes_left(gb);
++    uint64_t state = 0;
++
++    if (size < NBC3_STATE_BYTES_MIN)
++        return 0;
++    size = NBC3_STATE_BYTES_MIN + (size - NBC3_STATE_BYTES_MIN) % 4;
++    for (int k = 0; k < size; k++)
++        state |= (uint64_t)bytestream2_get_byteu(gb) << 8 * k;
++    return state;
++}
++
++static av_always_inline void nbc3_refill(uint64_t *state, GetByteContext *gb)
++{
++    if (*state < NBC3_RANS_LOW && bytestream2_get_bytes_left(gb))
++        *state = *state << 32 | bytestream2_get_le32u(gb);
++}
++
+ static av_always_inline int nbc3_mean(const NBC3Model *m, int i)
+ {
+     if (m->frames >= NBC3_WINDOW)
+diff --git a/libavcodec/nbc3dec.c b/libavcodec/nbc3dec.c
+index a2aed55..8233b27 100644
+--- a/libavcodec/nbc3dec.c
++++ b/libavcodec/nbc3dec.c
+@@ -31,13 +31,13 @@
+ #include "nbc3.h"
+ #include "unary.h"
+ 
+-static av_cold int nbc3_decode_init(AVCodecContext *avctx)
++av_cold int ff_nbc3_decode_header(AVCodecContext *avctx, uint32_t tag)
+ {
+     const uint8_t *header = avctx->extradata;
+     uint32_t is_signed, height, width;
+     int ret;
+ 
+-    if (avctx->extradata_size < NBC3_HEADER_SIZE || AV_RL32(header) != NBC3_TAG) {
++    if (avctx->extradata_size < NBC3_HEADER_SIZE || AV_RL32(header) != tag) {
+         av_log(avctx, AV_LOG_ERROR, "Missing or invalid extradata\n");
+         return AVERROR_INVALIDDATA;
+     }
+@@ -54,8 +54,16 @@ static av_cold int nbc3_decode_init(AVCodecContext *avctx)
+         return ret;
+     avctx->pix_fmt             = AV_PIX_FMT_GRAY16LE;
+     avctx->bits_per_raw_sample = 16;
++    return is_signed;
++}
++
++static av_cold int nbc3_decode_init(AVCodecContext *avctx)
++{
++    int is_signed = ff_nbc3_decode_header(avctx, NBC3_TAG);
+ 
+-    return ff_nbc3_init(avctx->priv_data, width, height, is_signed);
++    if (is_signed < 0)
++        return is_signed;
++    return ff_nbc3_init(avctx->priv_data, avctx->width, avctx->height, is_signed);
+ }
+ 
+ static av_cold int nbc3_decode_close(AVCodecContext *avctx)
+@@ -71,7 +79,7 @@ static av_cold void nbc3_decode_flush(AVCodecContext *avctx)
+     m->frames = 0;
+ }
+ 
+-static int decode_key(NBC3Model *m, GetByteContext *gbc, AVFrame *frame)
++static int decode_key(NBC3Model *m, GetByteContext *gbc)
+ {
+     NBC3Rice rice = { NBC3_RICE_MEMORY, 1 };
+     GetBitContext gb;
+@@ -82,7 +90,6 @@ static int decode_key(NBC3Model *m, GetByteContext *gbc, AVFrame *frame)
+         return ret;
+     ff_nbc3_key_begin(m);
+     for (int y = 0, i = 0; y < m->height; y++) {
+-        uint8_t *dst = frame->data[0] + y * frame->linesize[0];
+         if (get_bits_left(&gb) < m->width)
+             return AVERROR_INVALIDDATA;
+         for (int x = 0; x < m->width; x++, i++) {
+@@ -93,7 +100,6 @@ static int decode_key(NBC3Model *m, GetByteContext *gbc, AVFrame *frame)
+             if (u > UINT16_MAX)
+                 return AVERROR_INVALIDDATA;
+             m->now[i] = nbc3_key_predict(m, i, y, x) + r;
+-            AV_WL16(dst + 2 * x, m->now[i] ^ m->sign_flip);
+             nbc3_rice_update(&rice, r);
+         }
+     }
+@@ -104,26 +110,12 @@ static int decode_key(NBC3Model *m, GetByteContext *gbc, AVFrame *frame)
+     return 0;
+ }
+ 
+-static av_always_inline void refill(uint64_t *state, GetByteContext *gb)
+-{
+-    if (*state < NBC3_RANS_LOW && bytestream2_get_bytes_left(gb))
+-        *state = *state << 32 | bytestream2_get_le32u(gb);
+-}
+-
+-static int decode_inter(NBC3Model *m, GetByteContext *gb, AVFrame *frame)
++static int decode_inter(NBC3Model *m, GetByteContext *gb)
+ {
+-    int size = bytestream2_get_bytes_left(gb);
+-    int state_bytes = NBC3_STATE_BYTES_MIN + (size - NBC3_STATE_BYTES_MIN) % 4;
+-    uint64_t state = 0;
+-
+-    if (size < NBC3_STATE_BYTES_MIN)
+-        return AVERROR_INVALIDDATA;
+-    for (int k = 0; k < state_bytes; k++)
+-        state |= (uint64_t)bytestream2_get_byteu(gb) << 8 * k;
++    uint64_t state = nbc3_read_state(gb);
+ 
+     ff_nbc3_frame_begin(m);
+     for (int y = 0, i = 0; y < m->height; y++) {
+-        uint8_t *dst = frame->data[0] + y * frame->linesize[0];
+         if (state < NBC3_RANS_FIRST)
+             return AVERROR_INVALIDDATA;
+         for (int x = 0; x < m->width; x++, i++) {
+@@ -135,22 +127,21 @@ static int decode_inter(NBC3Model *m, GetByteContext *gb, AVFrame *frame)
+             while (start[s + 1] <= slot)
+                 s++;
+             state = (start[s + 1] - start[s]) * (state >> NBC3_FREQ_BITS) + slot - start[s];
+-            refill(&state, gb);
++            nbc3_refill(&state, gb);
+             r = s - NBC3_RESIDUAL_MAX;
+             if (s == NBC3_ESCAPE) {
+                 int low, high;
+                 low = state & ((1 << NBC3_ESCAPE_LOW_BITS) - 1);
+                 state >>= NBC3_ESCAPE_LOW_BITS;
+-                refill(&state, gb);
++                nbc3_refill(&state, gb);
+                 high = state & ((1 << NBC3_ESCAPE_HIGH_BITS) - 1);
+                 state >>= NBC3_ESCAPE_HIGH_BITS;
+-                refill(&state, gb);
++                nbc3_refill(&state, gb);
+                 r = (high << NBC3_ESCAPE_LOW_BITS | low) - UINT16_MAX;
+             }
+             v = nbc3_predict(m, i, y, x, mean) + r;
+             if (v < 0 || v > UINT16_MAX)
+                 return AVERROR_INVALIDDATA;
+-            AV_WL16(dst + 2 * x, v ^ m->sign_flip);
+             nbc3_set_pixel(m, i, mean, v);
+             nbc3_count(m, b, s);
+         }
+@@ -161,45 +152,57 @@ static int decode_inter(NBC3Model *m, GetByteContext *gb, AVFrame *frame)
+     return 0;
+ }
+ 
+-static int decode_packet(AVCodecContext *avctx, AVFrame *frame, const AVPacket *avpkt)
++static int decode_packet(NBC3Model *m, GetByteContext *gb)
+ {
+-    NBC3Model *m = avctx->priv_data;
+-    GetByteContext gb;
+-    int flags, key, ret;
++    int flags = bytestream2_get_byte(gb);
++    int key   = flags & NBC3_KEY;
+ 
+-    bytestream2_init(&gb, avpkt->data, avpkt->size);
+-    flags = bytestream2_get_byte(&gb);
+-    key   = flags & NBC3_KEY;
+     if (flags & ~(NBC3_KEY | NBC3_WEIGHTS) || !key && !m->frames)
+         return AVERROR_INVALIDDATA;
+     if (key)
+         m->weighted = 0;
+     if (flags & NBC3_WEIGHTS) {
+-        if (bytestream2_get_bytes_left(&gb) < 2 * NBC3_TAPS)
++        if (bytestream2_get_bytes_left(gb) < 2 * NBC3_TAPS)
+             return AVERROR_INVALIDDATA;
+         for (int k = 0; k < NBC3_TAPS; k++)
+-            m->weights[k] = bytestream2_get_le16u(&gb);
++            m->weights[k] = bytestream2_get_le16u(gb);
+         m->weighted = 1;
+     }
++    return key ? decode_key(m, gb) : decode_inter(m, gb);
++}
+ 
+-    ret = ff_get_buffer(avctx, frame, 0);
++int ff_nbc3_decode_packet(NBC3Model *m, const uint8_t *data, int size)
++{
++    GetByteContext gb;
++    int ret;
++
++    bytestream2_init(&gb, data, size);
++    ret = decode_packet(m, &gb);
+     if (ret < 0)
+-        return ret;
+-    if (key)
+-        frame->flags |= AV_FRAME_FLAG_KEY;
+-    frame->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_P;
+-    return key ? decode_key(m, &gb, frame) : decode_inter(m, &gb, frame);
++        m->frames = 0;
++    return ret;
+ }
+ 
+ static int nbc3_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+                              int *got_frame, AVPacket *avpkt)
+ {
+     NBC3Model *m = avctx->priv_data;
+-    int ret = decode_packet(avctx, frame, avpkt);
++    int ret = ff_nbc3_decode_packet(m, avpkt->data, avpkt->size);
++    int key;
+ 
+-    if (ret < 0) {
+-        m->frames = 0;
++    if (ret < 0)
+         return ret;
++    ret = ff_get_buffer(avctx, frame, 0);
++    if (ret < 0)
++        return ret;
++    key = avpkt->data[0] & NBC3_KEY;
++    if (key)
++        frame->flags |= AV_FRAME_FLAG_KEY;
++    frame->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_P;
++    for (int y = 0, i = 0; y < m->height; y++) {
++        uint8_t *dst = frame->data[0] + y * frame->linesize[0];
++        for (int x = 0; x < m->width; x++, i++)
++            AV_WL16(dst + 2 * x, m->now[i] ^ m->sign_flip);
+     }
+     *got_frame = 1;
+     return avpkt->size;

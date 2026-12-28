@@ -1,0 +1,736 @@
+From efe6d5ac26c81f73ef0877de0c344e76e1a78e6e Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Sun, 27 Dec 2026 06:13:17 +0100
+Subject: [PATCH 1/8] avcodec: add NBC3 decoder
+
+---
+ Changelog                 |   1 +
+ doc/APIchanges            |   3 +
+ doc/general_contents.texi |   2 +
+ libavcodec/Makefile       |   1 +
+ libavcodec/allcodecs.c    |   1 +
+ libavcodec/codec_desc.c   |   7 ++
+ libavcodec/codec_id.h     |   1 +
+ libavcodec/nbc3.c         | 160 +++++++++++++++++++++++++++
+ libavcodec/nbc3.h         | 210 ++++++++++++++++++++++++++++++++++++
+ libavcodec/nbc3dec.c      | 220 ++++++++++++++++++++++++++++++++++++++
+ libavcodec/version.h      |   2 +-
+ 11 files changed, 607 insertions(+), 1 deletion(-)
+ create mode 100644 libavcodec/nbc3.c
+ create mode 100644 libavcodec/nbc3.h
+ create mode 100644 libavcodec/nbc3dec.c
+
+diff --git a/Changelog b/Changelog
+index e73441b..47d88a1 100644
+--- a/Changelog
++++ b/Changelog
+@@ -25,6 +25,7 @@ version <next>:
+ - FLAC configuration support in CAF
+ - VVC decoder supports multilayer bitstreams
+ - eac3_frame_merge bitstream filter
++- NBC3 decoder
+ 
+ version 9.1:
+ - ASTC image encoding and decoding via libastcenc, with .astc and KTX 1.0 muxers and demuxers
+diff --git a/doc/APIchanges b/doc/APIchanges
+index 5cc56b9..14e1b50 100644
+--- a/doc/APIchanges
++++ b/doc/APIchanges
+@@ -2,6 +2,9 @@ The last version increases of all libraries were on 2026-06-23.
+ 
+ API changes, most recent first:
+ 
++2026-12-xx - xxxxxxxxxx - lavc 63.38.100 - codec_id.h
++  Add AV_CODEC_ID_NBC3.
++
+ 2026-12-xx - xxxxxxxxxx - lavc 63.36.100 - codec_id.h
+   Add AV_CODEC_ID_DSS_MIXED.
+ 
+diff --git a/doc/general_contents.texi b/doc/general_contents.texi
+index 192b11b..020f830 100644
+--- a/doc/general_contents.texi
++++ b/doc/general_contents.texi
+@@ -1211,6 +1211,8 @@ following image formats are supported:
+ @item MPEG-4 part 2 Microsoft variant version 1  @tab     @tab  X
+ @item MPEG-4 part 2 Microsoft variant version 2  @tab  X  @tab  X
+ @item MPEG-4 part 2 Microsoft variant version 3  @tab  X  @tab  X
++@item NBC3                   @tab     @tab  X
++    @tab lossless codec for microscope recordings (fourcc: NBC3)
+ @item Newtek SpeedHQ               @tab  X  @tab  X
+ @item Nintendo Gamecube THP video  @tab     @tab  X
+ @item NotchLC                @tab     @tab  X
+diff --git a/libavcodec/Makefile b/libavcodec/Makefile
+index 0c5dc36..3e39bfa 100644
+--- a/libavcodec/Makefile
++++ b/libavcodec/Makefile
+@@ -621,6 +621,7 @@ OBJS-$(CONFIG_MVDV_DECODER)            += midivid.o
+ OBJS-$(CONFIG_MVHA_DECODER)            += mvha.o
+ OBJS-$(CONFIG_MWSC_DECODER)            += mwsc.o
+ OBJS-$(CONFIG_MXPEG_DECODER)           += mxpegdec.o
++OBJS-$(CONFIG_NBC3_DECODER)            += nbc3dec.o nbc3.o
+ OBJS-$(CONFIG_NELLYMOSER_DECODER)      += nellymoserdec.o nellymoser.o
+ OBJS-$(CONFIG_NELLYMOSER_ENCODER)      += nellymoserenc.o nellymoser.o
+ OBJS-$(CONFIG_NOTCHLC_DECODER)         += notchlc.o
+diff --git a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
+index 272418d..da5677e 100644
+--- a/libavcodec/allcodecs.c
++++ b/libavcodec/allcodecs.c
+@@ -241,6 +241,7 @@ extern const FFCodec ff_mvdv_decoder;
+ extern const FFCodec ff_mvha_decoder;
+ extern const FFCodec ff_mwsc_decoder;
+ extern const FFCodec ff_mxpeg_decoder;
++extern const FFCodec ff_nbc3_decoder;
+ extern const FFCodec ff_notchlc_decoder;
+ extern const FFCodec ff_nuv_decoder;
+ extern const FFCodec ff_paf_video_decoder;
+diff --git a/libavcodec/codec_desc.c b/libavcodec/codec_desc.c
+index e3706a8..797c08c 100644
+--- a/libavcodec/codec_desc.c
++++ b/libavcodec/codec_desc.c
+@@ -2017,6 +2017,13 @@ static const AVCodecDescriptor codec_descriptors[] = {
+         .long_name = NULL_IF_CONFIG_SMALL("Infinity IMM6"),
+         .props     = AV_CODEC_PROP_LOSSY | AV_CODEC_PROP_REORDER,
+     },
++    {
++        .id        = AV_CODEC_ID_NBC3,
++        .type      = AVMEDIA_TYPE_VIDEO,
++        .name      = "nbc3",
++        .long_name = NULL_IF_CONFIG_SMALL("NBC3 (lossless microscope recordings)"),
++        .props     = AV_CODEC_PROP_LOSSLESS,
++    },
+ 
+     /* various PCM "codecs" */
+     {
+diff --git a/libavcodec/codec_id.h b/libavcodec/codec_id.h
+index 612e777..5719ebb 100644
+--- a/libavcodec/codec_id.h
++++ b/libavcodec/codec_id.h
+@@ -327,6 +327,7 @@ enum AVCodecID {
+     AV_CODEC_ID_ASTC,
+     AV_CODEC_ID_RW2,
+     AV_CODEC_ID_IMM6,
++    AV_CODEC_ID_NBC3,
+ 
+     /* various PCM "codecs" */
+     AV_CODEC_ID_FIRST_AUDIO = 0x10000,     ///< A dummy id pointing at the start of audio codecs
+diff --git a/libavcodec/nbc3.c b/libavcodec/nbc3.c
+new file mode 100644
+index 0000000..3b1213d
+--- /dev/null
++++ b/libavcodec/nbc3.c
+@@ -0,0 +1,160 @@
++/*
++ * NBC3 common code
++ * Copyright (c) 2026 Saifelden Mohamed Ismail
++ *
++ * This file is part of FFmpeg.
++ *
++ * FFmpeg is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * FFmpeg is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with FFmpeg; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ */
++
++#include <string.h>
++
++#include "libavutil/attributes.h"
++#include "libavutil/error.h"
++#include "libavutil/mem.h"
++
++#include "nbc3.h"
++
++#define REBUILD_PART 32
++#define HALVE_ABOVE  (UINT64_C(1) << 31)
++
++av_cold int ff_nbc3_init(NBC3Model *m, int width, int height, int is_signed)
++{
++    m->width     = width;
++    m->height    = height;
++    m->pixels    = width * height;
++    m->sign_flip = is_signed ? 0x8000 : 0;
++    m->window    = av_malloc_array(m->pixels, NBC3_WINDOW * sizeof(*m->window));
++    m->sum       = av_malloc_array(m->pixels, sizeof(*m->sum));
++    m->mean      = av_malloc_array(m->pixels, sizeof(*m->mean));
++    m->change    = av_malloc_array(m->pixels, sizeof(*m->change));
++    if (!m->window || !m->sum || !m->mean || !m->change)
++        return AVERROR(ENOMEM);
++    return 0;
++}
++
++av_cold void ff_nbc3_uninit(NBC3Model *m)
++{
++    av_freep(&m->window);
++    av_freep(&m->sum);
++    av_freep(&m->mean);
++    av_freep(&m->change);
++}
++
++void ff_nbc3_key_begin(NBC3Model *m)
++{
++    memset(m->window, 0, NBC3_WINDOW * sizeof(*m->window) * m->pixels);
++    m->now    = m->window;
++    m->frames = 0;
++}
++
++static void choose_bins(NBC3Model *m)
++{
++    uint32_t *h = m->histogram;
++    int64_t below = 0;
++
++    memset(h, 0, sizeof(m->histogram));
++    for (int i = 0; i < m->pixels; i++)
++        h[m->now[i]]++;
++
++    for (int k = 1, value = 0, v = 0; k <= NBC3_BINS; k++) {
++        int edge = 65536;
++        if (k < NBC3_BINS) {
++            int64_t place = (int64_t)k * (m->pixels - 1);
++            int64_t rank  = place / NBC3_BINS;
++            int next;
++            while (below + h[v] <= rank)
++                below += h[v++];
++            next = v;
++            if (below + h[v] == rank + 1 && rank + 1 < m->pixels)
++                for (next++; !h[next];)
++                    next++;
++            edge = v + ((next - v) * (int)(place % NBC3_BINS) + NBC3_BINS - 1) / NBC3_BINS;
++        }
++        while (value < edge)
++            m->bin[value++] = k - 1;
++    }
++}
++
++void ff_nbc3_key_end(NBC3Model *m)
++{
++    choose_bins(m);
++    for (int b = 0; b < NBC3_BINS; b++) {
++        for (int s = 0; s < NBC3_SYMBOLS; s++)
++            m->count[b][s] = 1;
++        m->total[b] = NBC3_SYMBOLS;
++        m->built[b] = 0;
++    }
++    for (int y = 0, i = 0; y < m->height; y++)
++        for (int x = 0; x < m->width; x++, i++) {
++            int p = nbc3_key_predict(m, i, y, x);
++            m->sum[i] = m->now[i];
++            nbc3_count(m, m->bin[p], nbc3_symbol(m->now[i] - p));
++        }
++    m->frames = 1;
++}
++
++static void build_table(NBC3Model *m, int b)
++{
++    uint32_t *count = m->count[b], *start = m->start[b];
++    uint64_t total;
++    uint32_t rest;
++    int best = 0;
++
++    if (m->total[b] > HALVE_ABOVE) {
++        m->total[b] = 0;
++        for (int s = 0; s < NBC3_SYMBOLS; s++)
++            m->total[b] += count[s] = (count[s] + 1) / 2;
++        m->built[b] = 0;
++    }
++    total = m->total[b];
++    if ((total - m->built[b]) * REBUILD_PART < total)
++        return;
++    m->built[b] = total;
++
++    start[0] = 0;
++    for (int s = 0; s < NBC3_SYMBOLS; s++) {
++        if (count[s] > count[best])
++            best = s;
++        start[s + 1] = start[s] + 1 +
++                       (uint64_t)count[s] * ((1 << NBC3_FREQ_BITS) - NBC3_SYMBOLS) / total;
++    }
++    rest = (1 << NBC3_FREQ_BITS) - start[NBC3_SYMBOLS];
++    for (int s = best + 1; s <= NBC3_SYMBOLS; s++)
++        start[s] += rest;
++
++    for (int j = 0, s = 0; j < 1 << NBC3_LOOK_BITS; j++) {
++        while (start[s + 1] <= (uint32_t)j << (NBC3_FREQ_BITS - NBC3_LOOK_BITS))
++            s++;
++        m->look[b][j] = s;
++    }
++}
++
++void ff_nbc3_frame_begin(NBC3Model *m)
++{
++    const size_t n = m->pixels;
++
++    m->now   = m->window + m->frames % NBC3_WINDOW * n;
++    m->back1 = m->window + (m->frames + NBC3_WINDOW - 1) % NBC3_WINDOW * n;
++    m->back2 = m->window + (m->frames + NBC3_WINDOW - 2) % NBC3_WINDOW * n;
++    for (int b = 0; b < NBC3_BINS; b++)
++        build_table(m, b);
++}
++
++void ff_nbc3_frame_end(NBC3Model *m)
++{
++    if (++m->frames == 2 * NBC3_WINDOW)
++        m->frames = NBC3_WINDOW;
++}
+diff --git a/libavcodec/nbc3.h b/libavcodec/nbc3.h
+new file mode 100644
+index 0000000..77de42c
+--- /dev/null
++++ b/libavcodec/nbc3.h
+@@ -0,0 +1,210 @@
++/*
++ * NBC3 common code
++ * Copyright (c) 2026 Saifelden Mohamed Ismail
++ *
++ * This file is part of FFmpeg.
++ *
++ * FFmpeg is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * FFmpeg is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with FFmpeg; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ */
++
++#ifndef AVCODEC_NBC3_H
++#define AVCODEC_NBC3_H
++
++#include <stdint.h>
++
++#include "libavutil/attributes.h"
++#include "libavutil/common.h"
++#include "libavutil/macros.h"
++
++#include "mathops.h"
++
++/* NBC3 stores a microscope recording without losing a bit
++ * every pixel is predicted from the frames before it and from its neighbours
++ * and the difference is coded with rANS (range asymmetric numeral systems)
++ * like an arithmetic coder but faster
++ * the counts behind the rANS tables follow the brightness of the pixel
++ * because the noise of a microscope grows with the light
++ *
++ * extradata is the header of the stream
++ * NBC3, then signed flag, height and width as 32-bit little-endian */
++#define NBC3_TAG         MKTAG('N', 'B', 'C', '3')
++#define NBC3_HEADER_SIZE 16
++#define NBC3_MAX_PIXELS  (1 << 24)
++
++/* first byte of a packet, any of these */
++#define NBC3_KEY     1 /* key frame, decoding can start here */
++#define NBC3_WEIGHTS 2 /* new neighbour weights come before the pixels */
++
++/* prediction */
++#define NBC3_WINDOW      8
++#define NBC3_TAPS        10
++#define NBC3_WEIGHT_BITS 12
++
++/* symbols, one table for each bin of brightness */
++#define NBC3_BINS             64
++#define NBC3_RESIDUAL_MAX     1023
++#define NBC3_ESCAPE           (2 * NBC3_RESIDUAL_MAX + 1)
++#define NBC3_SYMBOLS          (2 * NBC3_RESIDUAL_MAX + 2)
++#define NBC3_ESCAPE_LOW_BITS  10
++#define NBC3_ESCAPE_HIGH_BITS 7
++#define NBC3_COUNT_STEP       16
++
++/* rANS */
++#define NBC3_FREQ_BITS       20
++#define NBC3_LOOK_BITS       10
++#define NBC3_RANS_LOW        (UINT64_C(1) << 31)
++#define NBC3_RANS_FIRST      (1 << 16)
++#define NBC3_STATE_BYTES_MIN 5
++
++/* Golomb-Rice code of the key frame */
++#define NBC3_RICE_ESCAPE 16
++#define NBC3_RICE_MEMORY 64
++
++/* what encoder and decoder both know about the pixels so far
++ * the samples in it are always unsigned */
++typedef struct NBC3Model {
++    int height, width, pixels;
++    int sign_flip;              /* 0x8000 when the samples are signed, turns them into unsigned ones */
++    int frames;                 /* frames since the key frame, starts again from 8 when it reaches 16
++                                 * 0 means no key frame yet or a damaged packet */
++    int weighted;               /* when set, weights are used, otherwise the mean is the prediction */
++    int16_t weights[NBC3_TAPS]; /* in units of 1/4096 */
++    uint16_t *window;           /* the last 8 frames, a ring */
++    uint16_t *now;              /* place of the present frame in the window */
++    const uint16_t *back1;      /* the frame before it */
++    const uint16_t *back2;      /* the one before that */
++    int32_t *sum;               /* sum of each pixel over the window */
++    int32_t *mean;              /* its mean when the pixel was predicted */
++    int32_t *change;            /* pixel minus mean */
++    uint8_t bin[65536];         /* bin of each sample value, chosen by the key frame */
++    uint32_t histogram[65536];
++    uint32_t count[NBC3_BINS][NBC3_SYMBOLS];
++    uint32_t start[NBC3_BINS][NBC3_SYMBOLS + 1];    /* rANS table, sum of the frequencies before each symbol */
++    uint16_t look[NBC3_BINS][1 << NBC3_LOOK_BITS];  /* first symbol to try for the high bits of a slot */
++    uint64_t total[NBC3_BINS];                      /* sum of the counts */
++    uint64_t built[NBC3_BINS];                      /* total when the table was built, 0 means no table */
++} NBC3Model;
++
++/* how large the differences of the key frame are so far */
++typedef struct NBC3Rice {
++    uint32_t sum, count;
++} NBC3Rice;
++
++int ff_nbc3_init(NBC3Model *m, int width, int height, int is_signed);
++void ff_nbc3_uninit(NBC3Model *m);
++
++/* a key frame is written to now between these two */
++void ff_nbc3_key_begin(NBC3Model *m);
++void ff_nbc3_key_end(NBC3Model *m);
++
++/* any other frame goes through nbc3_set_pixel between these two */
++void ff_nbc3_frame_begin(NBC3Model *m);
++void ff_nbc3_frame_end(NBC3Model *m);
++
++static av_always_inline int nbc3_mean(const NBC3Model *m, int i)
++{
++    if (m->frames >= NBC3_WINDOW)
++        return (m->sum[i] + NBC3_WINDOW / 2) / NBC3_WINDOW;
++    return (m->sum[i] + m->frames / 2) / m->frames;
++}
++
++static av_always_inline void nbc3_set_pixel(NBC3Model *m, int i, int mean, int v)
++{
++    m->mean[i]   = mean;
++    m->change[i] = v - mean;
++    m->sum[i]   += v - m->now[i];
++    m->now[i]    = v;
++}
++
++static av_always_inline void nbc3_neighbours(const NBC3Model *m, int i, int y, int x,
++                                             int mean, int32_t f[NBC3_TAPS])
++{
++    const int32_t *change = m->change + i;
++    const int w = m->width;
++
++    f[0] = x >= 1 ? change[-1] : 0;
++    f[1] = x >= 2 ? change[-2] : 0;
++    f[2] = y >= 1 ? change[-w] : 0;
++    f[3] = y >= 2 ? change[-2 * w] : 0;
++    f[4] = y >= 1 && x >= 1 ? change[-w - 1] : 0;
++    f[5] = y >= 1 && x + 1 < w ? change[-w + 1] : 0;
++    f[6] = m->back1[i] - mean;
++    f[7] = m->frames >= 2 ? m->back2[i] - mean : 0;
++    f[8] = y >= 1 ? m->back1[i - w] - m->mean[i - w] : 0;
++    f[9] = x >= 1 ? m->back1[i - 1] - m->mean[i - 1] : 0;
++}
++
++static av_always_inline int nbc3_blend(const int16_t weights[NBC3_TAPS],
++                                       const int32_t f[NBC3_TAPS], int mean)
++{
++    int64_t s = 1 << (NBC3_WEIGHT_BITS - 1);
++
++    for (int k = 0; k < NBC3_TAPS; k++)
++        s += (int64_t)weights[k] * f[k];
++    return av_clip64(mean + (s >> NBC3_WEIGHT_BITS), 0, UINT16_MAX);
++}
++
++static av_always_inline int nbc3_predict(const NBC3Model *m, int i, int y, int x, int mean)
++{
++    int32_t f[NBC3_TAPS];
++
++    if (!m->weighted)
++        return mean;
++    nbc3_neighbours(m, i, y, x, mean, f);
++    return nbc3_blend(m->weights, f, mean);
++}
++
++static av_always_inline int nbc3_key_predict(const NBC3Model *m, int i, int y, int x)
++{
++    const uint16_t *p = m->now + i;
++    const int w = m->width;
++
++    if (!y)
++        return x ? p[-1] : 0;
++    if (!x)
++        return p[-w];
++    return mid_pred(p[-1], p[-w], p[-1] + p[-w] - p[-w - 1]);
++}
++
++static av_always_inline int nbc3_symbol(int r)
++{
++    return FFABS(r) <= NBC3_RESIDUAL_MAX ? r + NBC3_RESIDUAL_MAX : NBC3_ESCAPE;
++}
++
++static av_always_inline void nbc3_count(NBC3Model *m, int bin, int symbol)
++{
++    m->count[bin][symbol] += NBC3_COUNT_STEP;
++    m->total[bin]         += NBC3_COUNT_STEP;
++}
++
++static av_always_inline int nbc3_rice_parameter(const NBC3Rice *c)
++{
++    int k = 0;
++
++    while (c->count << k < c->sum)
++        k++;
++    return k;
++}
++
++static av_always_inline void nbc3_rice_update(NBC3Rice *c, int r)
++{
++    c->sum += FFABS(r);
++    if (++c->count == NBC3_RICE_MEMORY) {
++        c->sum   /= 2;
++        c->count /= 2;
++    }
++}
++
++#endif /* AVCODEC_NBC3_H */
+diff --git a/libavcodec/nbc3dec.c b/libavcodec/nbc3dec.c
+new file mode 100644
+index 0000000..a2aed55
+--- /dev/null
++++ b/libavcodec/nbc3dec.c
+@@ -0,0 +1,220 @@
++/*
++ * NBC3 decoder
++ * Copyright (c) 2026 Saifelden Mohamed Ismail
++ *
++ * This file is part of FFmpeg.
++ *
++ * FFmpeg is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * FFmpeg is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with FFmpeg; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ */
++
++#define BITSTREAM_READER_LE
++
++#include "libavutil/intreadwrite.h"
++
++#include "avcodec.h"
++#include "bytestream.h"
++#include "codec_internal.h"
++#include "decode.h"
++#include "get_bits.h"
++#include "nbc3.h"
++#include "unary.h"
++
++static av_cold int nbc3_decode_init(AVCodecContext *avctx)
++{
++    const uint8_t *header = avctx->extradata;
++    uint32_t is_signed, height, width;
++    int ret;
++
++    if (avctx->extradata_size < NBC3_HEADER_SIZE || AV_RL32(header) != NBC3_TAG) {
++        av_log(avctx, AV_LOG_ERROR, "Missing or invalid extradata\n");
++        return AVERROR_INVALIDDATA;
++    }
++    is_signed = AV_RL32(header + 4);
++    height    = AV_RL32(header + 8);
++    width     = AV_RL32(header + 12);
++    if (is_signed > 1 || !height || !width || height > NBC3_MAX_PIXELS / width) {
++        av_log(avctx, AV_LOG_ERROR, "Invalid header\n");
++        return AVERROR_INVALIDDATA;
++    }
++
++    ret = ff_set_dimensions(avctx, width, height);
++    if (ret < 0)
++        return ret;
++    avctx->pix_fmt             = AV_PIX_FMT_GRAY16LE;
++    avctx->bits_per_raw_sample = 16;
++
++    return ff_nbc3_init(avctx->priv_data, width, height, is_signed);
++}
++
++static av_cold int nbc3_decode_close(AVCodecContext *avctx)
++{
++    ff_nbc3_uninit(avctx->priv_data);
++    return 0;
++}
++
++static av_cold void nbc3_decode_flush(AVCodecContext *avctx)
++{
++    NBC3Model *m = avctx->priv_data;
++
++    m->frames = 0;
++}
++
++static int decode_key(NBC3Model *m, GetByteContext *gbc, AVFrame *frame)
++{
++    NBC3Rice rice = { NBC3_RICE_MEMORY, 1 };
++    GetBitContext gb;
++    int left;
++    int ret = init_get_bits8(&gb, gbc->buffer, bytestream2_get_bytes_left(gbc));
++
++    if (ret < 0)
++        return ret;
++    ff_nbc3_key_begin(m);
++    for (int y = 0, i = 0; y < m->height; y++) {
++        uint8_t *dst = frame->data[0] + y * frame->linesize[0];
++        if (get_bits_left(&gb) < m->width)
++            return AVERROR_INVALIDDATA;
++        for (int x = 0; x < m->width; x++, i++) {
++            int k = nbc3_rice_parameter(&rice);
++            int q = get_unary(&gb, 1, NBC3_RICE_ESCAPE);
++            int u = q < NBC3_RICE_ESCAPE ? q << k | get_bitsz(&gb, k) : get_bits(&gb, 16);
++            int r = u & 1 ? -(u >> 1) - 1 : u >> 1;
++            if (u > UINT16_MAX)
++                return AVERROR_INVALIDDATA;
++            m->now[i] = nbc3_key_predict(m, i, y, x) + r;
++            AV_WL16(dst + 2 * x, m->now[i] ^ m->sign_flip);
++            nbc3_rice_update(&rice, r);
++        }
++    }
++    left = get_bits_left(&gb);
++    if (left < 0 || left > 7 || get_bitsz(&gb, left))
++        return AVERROR_INVALIDDATA;
++    ff_nbc3_key_end(m);
++    return 0;
++}
++
++static av_always_inline void refill(uint64_t *state, GetByteContext *gb)
++{
++    if (*state < NBC3_RANS_LOW && bytestream2_get_bytes_left(gb))
++        *state = *state << 32 | bytestream2_get_le32u(gb);
++}
++
++static int decode_inter(NBC3Model *m, GetByteContext *gb, AVFrame *frame)
++{
++    int size = bytestream2_get_bytes_left(gb);
++    int state_bytes = NBC3_STATE_BYTES_MIN + (size - NBC3_STATE_BYTES_MIN) % 4;
++    uint64_t state = 0;
++
++    if (size < NBC3_STATE_BYTES_MIN)
++        return AVERROR_INVALIDDATA;
++    for (int k = 0; k < state_bytes; k++)
++        state |= (uint64_t)bytestream2_get_byteu(gb) << 8 * k;
++
++    ff_nbc3_frame_begin(m);
++    for (int y = 0, i = 0; y < m->height; y++) {
++        uint8_t *dst = frame->data[0] + y * frame->linesize[0];
++        if (state < NBC3_RANS_FIRST)
++            return AVERROR_INVALIDDATA;
++        for (int x = 0; x < m->width; x++, i++) {
++            int mean = nbc3_mean(m, i), b = m->bin[mean];
++            const uint32_t *start = m->start[b];
++            uint32_t slot = state & ((1 << NBC3_FREQ_BITS) - 1);
++            int s = m->look[b][slot >> (NBC3_FREQ_BITS - NBC3_LOOK_BITS)];
++            int r, v;
++            while (start[s + 1] <= slot)
++                s++;
++            state = (start[s + 1] - start[s]) * (state >> NBC3_FREQ_BITS) + slot - start[s];
++            refill(&state, gb);
++            r = s - NBC3_RESIDUAL_MAX;
++            if (s == NBC3_ESCAPE) {
++                int low, high;
++                low = state & ((1 << NBC3_ESCAPE_LOW_BITS) - 1);
++                state >>= NBC3_ESCAPE_LOW_BITS;
++                refill(&state, gb);
++                high = state & ((1 << NBC3_ESCAPE_HIGH_BITS) - 1);
++                state >>= NBC3_ESCAPE_HIGH_BITS;
++                refill(&state, gb);
++                r = (high << NBC3_ESCAPE_LOW_BITS | low) - UINT16_MAX;
++            }
++            v = nbc3_predict(m, i, y, x, mean) + r;
++            if (v < 0 || v > UINT16_MAX)
++                return AVERROR_INVALIDDATA;
++            AV_WL16(dst + 2 * x, v ^ m->sign_flip);
++            nbc3_set_pixel(m, i, mean, v);
++            nbc3_count(m, b, s);
++        }
++    }
++    if (bytestream2_get_bytes_left(gb) || state != NBC3_RANS_FIRST)
++        return AVERROR_INVALIDDATA;
++    ff_nbc3_frame_end(m);
++    return 0;
++}
++
++static int decode_packet(AVCodecContext *avctx, AVFrame *frame, const AVPacket *avpkt)
++{
++    NBC3Model *m = avctx->priv_data;
++    GetByteContext gb;
++    int flags, key, ret;
++
++    bytestream2_init(&gb, avpkt->data, avpkt->size);
++    flags = bytestream2_get_byte(&gb);
++    key   = flags & NBC3_KEY;
++    if (flags & ~(NBC3_KEY | NBC3_WEIGHTS) || !key && !m->frames)
++        return AVERROR_INVALIDDATA;
++    if (key)
++        m->weighted = 0;
++    if (flags & NBC3_WEIGHTS) {
++        if (bytestream2_get_bytes_left(&gb) < 2 * NBC3_TAPS)
++            return AVERROR_INVALIDDATA;
++        for (int k = 0; k < NBC3_TAPS; k++)
++            m->weights[k] = bytestream2_get_le16u(&gb);
++        m->weighted = 1;
++    }
++
++    ret = ff_get_buffer(avctx, frame, 0);
++    if (ret < 0)
++        return ret;
++    if (key)
++        frame->flags |= AV_FRAME_FLAG_KEY;
++    frame->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_P;
++    return key ? decode_key(m, &gb, frame) : decode_inter(m, &gb, frame);
++}
++
++static int nbc3_decode_frame(AVCodecContext *avctx, AVFrame *frame,
++                             int *got_frame, AVPacket *avpkt)
++{
++    NBC3Model *m = avctx->priv_data;
++    int ret = decode_packet(avctx, frame, avpkt);
++
++    if (ret < 0) {
++        m->frames = 0;
++        return ret;
++    }
++    *got_frame = 1;
++    return avpkt->size;
++}
++
++const FFCodec ff_nbc3_decoder = {
++    .p.name         = "nbc3",
++    CODEC_LONG_NAME("NBC3 (lossless microscope recordings)"),
++    .p.type         = AVMEDIA_TYPE_VIDEO,
++    .p.id           = AV_CODEC_ID_NBC3,
++    .priv_data_size = sizeof(NBC3Model),
++    .init           = nbc3_decode_init,
++    .close          = nbc3_decode_close,
++    .flush          = nbc3_decode_flush,
++    FF_CODEC_DECODE_CB(nbc3_decode_frame),
++    .p.capabilities = AV_CODEC_CAP_DR1,
++    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
++};
+diff --git a/libavcodec/version.h b/libavcodec/version.h
+index 376388c..0fae3d0 100644
+--- a/libavcodec/version.h
++++ b/libavcodec/version.h
+@@ -29,7 +29,7 @@
+ 
+ #include "version_major.h"
+ 
+-#define LIBAVCODEC_VERSION_MINOR  37
++#define LIBAVCODEC_VERSION_MINOR  38
+ #define LIBAVCODEC_VERSION_MICRO 100
+ 
+ #define LIBAVCODEC_VERSION_INT  AV_VERSION_INT(LIBAVCODEC_VERSION_MAJOR, \

@@ -1,0 +1,21 @@
+From 09f7b2f36c7c53188fff2003ded9702c32341cf2 Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Sun, 27 Dec 2026 06:13:17 +0100
+Subject: [PATCH 3/8] avformat/riff: add NBC3 tag
+
+---
+ libavformat/riff.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/libavformat/riff.c b/libavformat/riff.c
+index b7b8631..51b75b6 100644
+--- a/libavformat/riff.c
++++ b/libavformat/riff.c
+@@ -503,6 +503,7 @@ const AVCodecTag ff_codec_bmp_tags[] = {
+     { AV_CODEC_ID_LSCR,         MKTAG('L', 'S', 'C', 'R') },
+     { AV_CODEC_ID_IMM5,         MKTAG('I', 'M', 'M', '5') },
+     { AV_CODEC_ID_IMM6,         MKTAG('I', 'M', 'M', '6') },
++    { AV_CODEC_ID_NBC3,         MKTAG('N', 'B', 'C', '3') },
+     { AV_CODEC_ID_MVDV,         MKTAG('M', 'V', 'D', 'V') },
+     { AV_CODEC_ID_MVHA,         MKTAG('M', 'V', 'H', 'A') },
+     { AV_CODEC_ID_MV30,         MKTAG('M', 'V', '3', '0') },

@@ -1,0 +1,428 @@
+From b439860a29a8f5cdb8d16fd5629f37ec4505bbe8 Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Sun, 27 Dec 2026 06:13:17 +0100
+Subject: [PATCH 2/8] avcodec: add NBC3 encoder
+
+---
+ Changelog                 |   2 +-
+ doc/encoders.texi         |  28 ++++
+ doc/general_contents.texi |   2 +-
+ libavcodec/Makefile       |   1 +
+ libavcodec/allcodecs.c    |   1 +
+ libavcodec/nbc3enc.c      | 318 ++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 350 insertions(+), 2 deletions(-)
+ create mode 100644 libavcodec/nbc3enc.c
+
+diff --git a/Changelog b/Changelog
+index 47d88a1..56925c2 100644
+--- a/Changelog
++++ b/Changelog
+@@ -25,7 +25,7 @@ version <next>:
+ - FLAC configuration support in CAF
+ - VVC decoder supports multilayer bitstreams
+ - eac3_frame_merge bitstream filter
+-- NBC3 decoder
++- NBC3 encoder and decoder
+ 
+ version 9.1:
+ - ASTC image encoding and decoding via libastcenc, with .astc and KTX 1.0 muxers and demuxers
+diff --git a/doc/encoders.texi b/doc/encoders.texi
+index cb941d0..ca6d6b8 100644
+--- a/doc/encoders.texi
++++ b/doc/encoders.texi
+@@ -3952,6 +3952,34 @@ Import closed captions (which must be ATSC compatible format) into output.
+ Default is 1 (on).
+ @end table
+ 
++@section nbc3
++
++NBC3 lossless encoder for microscope recordings, like calcium and voltage
++imaging. It takes 16-bit gray frames of at most 2^24 pixels.
++
++@subsection Options
++
++@table @option
++@item g @var{integer}
++Set the largest distance between key frames. The default is -1, only the first
++frame is a key frame. Decoding can start at key frames only, and each of them
++makes the stream larger.
++
++@item signed @var{boolean}
++Tell that the samples are signed. FFmpeg has no signed gray format, so the
++samples are passed as @code{gray16le} with their bits unchanged, and the decoder
++returns the same bits. The stream keeps the flag. Without it a signed recording
++is still stored without loss, but it can take more than twice the space. Default
++is false.
++@end table
++
++@subsection Example
++
++Store a raw recording of signed samples:
++@example
++ffmpeg -f rawvideo -pixel_format gray16le -video_size 512x512 -framerate 30 -i movie.raw -c:v nbc3 -signed 1 movie.mkv
++@end example
++
+ @section NVENC encoders
+ 
+ The @code{h264_nvenc}, @code{hevc_nvenc} and @code{av1_nvenc} encoders use
+diff --git a/doc/general_contents.texi b/doc/general_contents.texi
+index 020f830..260ae1e 100644
+--- a/doc/general_contents.texi
++++ b/doc/general_contents.texi
+@@ -1211,7 +1211,7 @@ following image formats are supported:
+ @item MPEG-4 part 2 Microsoft variant version 1  @tab     @tab  X
+ @item MPEG-4 part 2 Microsoft variant version 2  @tab  X  @tab  X
+ @item MPEG-4 part 2 Microsoft variant version 3  @tab  X  @tab  X
+-@item NBC3                   @tab     @tab  X
++@item NBC3                   @tab  X  @tab  X
+     @tab lossless codec for microscope recordings (fourcc: NBC3)
+ @item Newtek SpeedHQ               @tab  X  @tab  X
+ @item Nintendo Gamecube THP video  @tab     @tab  X
+diff --git a/libavcodec/Makefile b/libavcodec/Makefile
+index 3e39bfa..06f945f 100644
+--- a/libavcodec/Makefile
++++ b/libavcodec/Makefile
+@@ -622,6 +622,7 @@ OBJS-$(CONFIG_MVHA_DECODER)            += mvha.o
+ OBJS-$(CONFIG_MWSC_DECODER)            += mwsc.o
+ OBJS-$(CONFIG_MXPEG_DECODER)           += mxpegdec.o
+ OBJS-$(CONFIG_NBC3_DECODER)            += nbc3dec.o nbc3.o
++OBJS-$(CONFIG_NBC3_ENCODER)            += nbc3enc.o nbc3.o
+ OBJS-$(CONFIG_NELLYMOSER_DECODER)      += nellymoserdec.o nellymoser.o
+ OBJS-$(CONFIG_NELLYMOSER_ENCODER)      += nellymoserenc.o nellymoser.o
+ OBJS-$(CONFIG_NOTCHLC_DECODER)         += notchlc.o
+diff --git a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
+index da5677e..b0d4a16 100644
+--- a/libavcodec/allcodecs.c
++++ b/libavcodec/allcodecs.c
+@@ -241,6 +241,7 @@ extern const FFCodec ff_mvdv_decoder;
+ extern const FFCodec ff_mvha_decoder;
+ extern const FFCodec ff_mwsc_decoder;
+ extern const FFCodec ff_mxpeg_decoder;
++extern const FFCodec ff_nbc3_encoder;
+ extern const FFCodec ff_nbc3_decoder;
+ extern const FFCodec ff_notchlc_decoder;
+ extern const FFCodec ff_nuv_decoder;
+diff --git a/libavcodec/nbc3enc.c b/libavcodec/nbc3enc.c
+new file mode 100644
+index 0000000..1903369
+--- /dev/null
++++ b/libavcodec/nbc3enc.c
+@@ -0,0 +1,318 @@
++/*
++ * NBC3 encoder
++ * Copyright (c) 2026 Saifelden Mohamed Ismail
++ *
++ * This file is part of FFmpeg.
++ *
++ * FFmpeg is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * FFmpeg is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with FFmpeg; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
++ */
++
++#define BITSTREAM_WRITER_LE
++
++#include <math.h>
++#include <string.h>
++
++#include "libavutil/intreadwrite.h"
++#include "libavutil/mem.h"
++#include "libavutil/opt.h"
++
++#include "avcodec.h"
++#include "bytestream.h"
++#include "codec_internal.h"
++#include "encode.h"
++#include "nbc3.h"
++#include "put_bits.h"
++
++#define FIT_FIRST 8
++#define FIT_COUNT 101
++
++typedef struct NBC3EncContext {
++    const AVClass *class;
++    int is_signed;
++
++    NBC3Model m;
++    int64_t since_key;
++    int32_t *residual;
++
++    int fitted, judged, helps, pending;
++    int16_t weights[NBC3_TAPS];
++    double normal[NBC3_TAPS][NBC3_TAPS + 1];
++    uint32_t trial[2][NBC3_BINS][NBC3_SYMBOLS];
++} NBC3EncContext;
++
++static av_cold int nbc3_encode_init(AVCodecContext *avctx)
++{
++    NBC3EncContext *s = avctx->priv_data;
++    uint8_t *header;
++
++    if (avctx->height > NBC3_MAX_PIXELS / avctx->width) {
++        av_log(avctx, AV_LOG_ERROR, "Frames have at most %d pixels\n", NBC3_MAX_PIXELS);
++        return AVERROR(EINVAL);
++    }
++
++    header = av_mallocz(NBC3_HEADER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE);
++    if (!header)
++        return AVERROR(ENOMEM);
++    avctx->extradata      = header;
++    avctx->extradata_size = NBC3_HEADER_SIZE;
++    bytestream_put_le32(&header, NBC3_TAG);
++    bytestream_put_le32(&header, s->is_signed);
++    bytestream_put_le32(&header, avctx->height);
++    bytestream_put_le32(&header, avctx->width);
++
++    s->residual = av_malloc_array(avctx->width, avctx->height * sizeof(*s->residual));
++    if (!s->residual)
++        return AVERROR(ENOMEM);
++    return ff_nbc3_init(&s->m, avctx->width, avctx->height, s->is_signed);
++}
++
++static av_cold int nbc3_encode_close(AVCodecContext *avctx)
++{
++    NBC3EncContext *s = avctx->priv_data;
++
++    ff_nbc3_uninit(&s->m);
++    av_freep(&s->residual);
++    return 0;
++}
++
++static int encode_key(NBC3Model *m, const AVFrame *frame, uint8_t *buf, int size)
++{
++    NBC3Rice rice = { NBC3_RICE_MEMORY, 1 };
++    PutBitContext pb;
++
++    init_put_bits(&pb, buf, size);
++    ff_nbc3_key_begin(m);
++    for (int y = 0, i = 0; y < m->height; y++) {
++        const uint8_t *src = frame->data[0] + y * frame->linesize[0];
++        for (int x = 0; x < m->width; x++, i++) {
++            int r, u, k, q;
++            m->now[i] = AV_RL16(src + 2 * x) ^ m->sign_flip;
++            r = (int16_t)(m->now[i] - nbc3_key_predict(m, i, y, x));
++            u = r < 0 ? -2 * r - 1 : 2 * r;
++            k = nbc3_rice_parameter(&rice);
++            q = u >> k;
++            if (q < NBC3_RICE_ESCAPE) {
++                put_bits(&pb, q + 1, 1 << q);
++                put_bits(&pb, k, av_zero_extend(u, k));
++            } else {
++                put_bits(&pb, NBC3_RICE_ESCAPE, 0);
++                put_bits(&pb, 16, u);
++            }
++            nbc3_rice_update(&rice, r);
++        }
++    }
++    flush_put_bits(&pb);
++    ff_nbc3_key_end(m);
++    return put_bytes_output(&pb);
++}
++
++static void solve(const double normal[NBC3_TAPS][NBC3_TAPS + 1], int16_t weights[NBC3_TAPS])
++{
++    double a[NBC3_TAPS][NBC3_TAPS + 1];
++    int usable[NBC3_TAPS];
++
++    for (int j = 0; j < NBC3_TAPS; j++)
++        for (int k = 0; k <= NBC3_TAPS; k++)
++            a[j][k] = k < j ? normal[k][j] : normal[j][k];
++    for (int c = 0; c < NBC3_TAPS; c++) {
++        usable[c] = a[c][c] > 1e-9 * normal[c][c];
++        for (int j = 0; j < NBC3_TAPS && usable[c]; j++) {
++            double q = a[j][c] / a[c][c];
++            for (int k = c; k <= NBC3_TAPS && j != c; k++)
++                a[j][k] -= q * a[c][k];
++        }
++    }
++    for (int k = 0; k < NBC3_TAPS; k++)
++        weights[k] = usable[k] ? lround(av_clipd(a[k][NBC3_TAPS] / a[k][k] * (1 << NBC3_WEIGHT_BITS),
++                                                 -INT16_MAX, INT16_MAX)) : 0;
++}
++
++static double cost_in_bits(const uint32_t trial[NBC3_BINS][NBC3_SYMBOLS])
++{
++    double bits = 0;
++
++    for (int b = 0; b < NBC3_BINS; b++) {
++        double total = 0;
++        for (int s = 0; s < NBC3_SYMBOLS; s++) {
++            double n = trial[b][s];
++            total += n;
++            if (n > 0)
++                bits -= n * log2(n);
++        }
++        if (total > 0)
++            bits += total * log2(total);
++        bits += (NBC3_ESCAPE_LOW_BITS + NBC3_ESCAPE_HIGH_BITS) * (double)trial[b][NBC3_ESCAPE];
++    }
++    return bits;
++}
++
++static void fit_pixel(NBC3EncContext *s, int i, int y, int x, int mean, int v)
++{
++    int32_t f[NBC3_TAPS];
++    int b = s->m.bin[mean];
++
++    nbc3_neighbours(&s->m, i, y, x, mean, f);
++    s->trial[0][b][nbc3_symbol(v - mean)]++;
++    s->trial[1][b][nbc3_symbol(v - nbc3_blend(s->weights, f, mean))]++;
++    for (int j = 0; j < NBC3_TAPS; j++) {
++        for (int k = j; k < NBC3_TAPS; k++)
++            s->normal[j][k] += (double)f[j] * f[k];
++        s->normal[j][NBC3_TAPS] += (double)f[j] * (v - mean);
++    }
++}
++
++static void judge_weights(NBC3EncContext *s)
++{
++    if (s->judged == s->fitted)
++        return;
++    s->judged  = s->fitted;
++    s->helps   = cost_in_bits(s->trial[1]) < cost_in_bits(s->trial[0]);
++    s->pending = s->helps;
++}
++
++static av_always_inline void put_symbol(uint64_t *state, uint8_t **out,
++                                        uint32_t start, uint32_t freq, int bits)
++{
++    if (*state >= ((NBC3_RANS_LOW >> bits) << 32) * freq) {
++        *out -= 4;
++        AV_WL32(*out, *state);
++        *state >>= 32;
++    }
++    *state = ((*state / freq) << bits) + *state % freq + start;
++}
++
++static int encode_inter(NBC3EncContext *s, const AVFrame *frame, uint8_t *buf, int size)
++{
++    NBC3Model *m = &s->m;
++    int fit = s->fitted < FIT_COUNT && m->frames >= FIT_FIRST;
++    uint8_t *end = buf + size, *out = end;
++    uint64_t state = NBC3_RANS_FIRST;
++    int state_bytes = NBC3_STATE_BYTES_MIN;
++
++    ff_nbc3_frame_begin(m);
++    for (int y = 0, i = 0; y < m->height; y++) {
++        const uint8_t *src = frame->data[0] + y * frame->linesize[0];
++        for (int x = 0; x < m->width; x++, i++) {
++            int v = AV_RL16(src + 2 * x) ^ m->sign_flip, mean = nbc3_mean(m, i);
++            s->residual[i] = v - nbc3_predict(m, i, y, x, mean);
++            if (fit)
++                fit_pixel(s, i, y, x, mean, v);
++            nbc3_set_pixel(m, i, mean, v);
++        }
++    }
++    if (fit) {
++        solve(s->normal, s->weights);
++        s->fitted++;
++    }
++    ff_nbc3_frame_end(m);
++
++    for (int i = m->pixels - 1; i >= 0; i--) {
++        int b = m->bin[m->mean[i]], symbol = nbc3_symbol(s->residual[i]);
++        const uint32_t *start = m->start[b] + symbol;
++        if (symbol == NBC3_ESCAPE) {
++            unsigned u = s->residual[i] + UINT16_MAX;
++            put_symbol(&state, &out, u >> NBC3_ESCAPE_LOW_BITS, 1, NBC3_ESCAPE_HIGH_BITS);
++            put_symbol(&state, &out, av_zero_extend(u, NBC3_ESCAPE_LOW_BITS), 1, NBC3_ESCAPE_LOW_BITS);
++        }
++        put_symbol(&state, &out, start[0], start[1] - start[0], NBC3_FREQ_BITS);
++        nbc3_count(m, b, symbol);
++    }
++    while (state_bytes < 8 && state >> 8 * state_bytes)
++        state_bytes++;
++    for (int k = state_bytes - 1; k >= 0; k--)
++        *--out = state >> 8 * k;
++    memmove(buf, out, end - out);
++    return end - out;
++}
++
++static int nbc3_encode_frame(AVCodecContext *avctx, AVPacket *pkt,
++                             const AVFrame *frame, int *got_packet)
++{
++    NBC3EncContext *s = avctx->priv_data;
++    NBC3Model *m = &s->m;
++    int key = !m->frames || frame->pict_type == AV_PICTURE_TYPE_I ||
++              avctx->gop_size >= 0 && s->since_key >= avctx->gop_size;
++    uint8_t *out;
++    int size;
++    int ret = ff_alloc_packet(avctx, pkt, 5 * (int64_t)m->pixels + 64);
++
++    if (ret < 0)
++        return ret;
++    out  = pkt->data + 1;
++    size = pkt->size - 1;
++
++    if (key || s->fitted == FIT_COUNT)
++        judge_weights(s);
++    if (key) {
++        pkt->data[0] = NBC3_KEY;
++        pkt->flags  |= AV_PKT_FLAG_KEY;
++        m->weighted  = 0;
++        s->pending   = s->helps;
++        s->since_key = 0;
++        size = encode_key(m, frame, out, size);
++    } else {
++        pkt->data[0] = 0;
++        if (s->pending) {
++            pkt->data[0] = NBC3_WEIGHTS;
++            s->pending   = 0;
++            m->weighted  = 1;
++            for (int k = 0; k < NBC3_TAPS; k++) {
++                m->weights[k] = s->weights[k];
++                bytestream_put_le16(&out, s->weights[k]);
++            }
++            size -= 2 * NBC3_TAPS;
++        }
++        size = encode_inter(s, frame, out, size);
++    }
++    s->since_key++;
++    pkt->size   = out + size - pkt->data;
++    *got_packet = 1;
++    return 0;
++}
++
++#define OFFSET(x) offsetof(NBC3EncContext, x)
++#define VE AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_ENCODING_PARAM
++static const AVOption options[] = {
++    { "signed", "the samples are signed", OFFSET(is_signed), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, VE },
++    { NULL },
++};
++
++static const AVClass nbc3_class = {
++    .class_name = "nbc3",
++    .item_name  = av_default_item_name,
++    .option     = options,
++    .version    = LIBAVUTIL_VERSION_INT,
++};
++
++static const FFCodecDefault nbc3_defaults[] = {
++    { "g", "-1" },
++    { NULL },
++};
++
++const FFCodec ff_nbc3_encoder = {
++    .p.name         = "nbc3",
++    CODEC_LONG_NAME("NBC3 (lossless microscope recordings)"),
++    .p.type         = AVMEDIA_TYPE_VIDEO,
++    .p.id           = AV_CODEC_ID_NBC3,
++    .p.capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_ENCODER_REORDERED_OPAQUE,
++    .p.priv_class   = &nbc3_class,
++    .priv_data_size = sizeof(NBC3EncContext),
++    .defaults       = nbc3_defaults,
++    .init           = nbc3_encode_init,
++    .close          = nbc3_encode_close,
++    FF_CODEC_ENCODE_CB(nbc3_encode_frame),
++    CODEC_PIXFMTS(AV_PIX_FMT_GRAY16LE),
++    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
++};
