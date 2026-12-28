@@ -1,0 +1,5 @@
+OWNER=XHCFS
+TOOL=secondtake
+TOOL_CLASS=Secondtake
+BENCH=cavabench
+BENCH_TITLE=CaVaBench
