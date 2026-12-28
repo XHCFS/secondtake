@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this tool, please cite the paper and the version that you used."
+title: "secondtake: calcium and voltage imaging movies, 20 times smaller or bit for bit"
+type: software
+authors:
+  - family-names: "Mohamed Ismail"
+    given-names: "Saifelden"
+version: 0.1.0
+date-released: 2026-12-28
+license: Apache-2.0
+repository-code: "https://github.com/XHCFS/secondtake"
+preferred-citation:
+  type: unpublished
+  title: "Analysis-aware coding of calcium and voltage imaging video"
+  authors:
+    - family-names: "Mohamed Ismail"
+      given-names: "Saifelden"
+  year: 2026
