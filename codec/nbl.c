@@ -2,6 +2,7 @@
 #include "nbl.h"
 #include "nbc.h"
 #include "rans.h"
+#include "crc.h"
 
 #include <float.h>
 #include <math.h>
@@ -42,7 +43,7 @@
 #define FIT_FRAMES 109
 #define STILL_LEVEL (-17)
 
-enum { BLOCK = 1, LINEAR = 2, NO_PROJECTION = 4 };
+enum { LINEAR = 2, NO_PROJECTION = 4 };
 
 static const float HALF_ROOT = 0.70710678f;
 static const uint8_t BAND_OF[2][G] = {{0, 3, 2, 3, 1, 3, 2, 3}, {4, 4, 4, 4, 4, 4, 4, 4}};
@@ -100,8 +101,19 @@ typedef struct {
     int failed, full;
 } Buffer;
 
+struct NblDecoder {
+    Block b;
+    int groups;
+    uint8_t *offset;
+    const uint8_t *in, *end;
+    uint64_t state[STATES];
+    uint8_t header[NBL_HEADER_SIZE];
+    int last_error;
+};
+
 typedef struct {
     const uint8_t *at, *end;
+    NblDecoder *decoder;
     int failed;
 } Reader;
 
@@ -230,13 +242,21 @@ static void put_movie(Buffer *b, const void *data, int frames, int height, int w
 static void get_movie(Reader *r, void *data, int frames, int height, int width)
 {
     uint16_t *x = data;
-    NbcDecoder *d = r->failed ? NULL : nbc_decoder_new(height, width, 1);
-    r->failed |= !d;
+    if (r->failed)
+        return;
+    uint8_t header[NBC_HEADER_SIZE];
+    nbc_write_header(header, height, width, 1);
+    header[4] = 1 | (r->decoder->header[4] & STREAM_CRC);
+    NbcDecoder *d = nbc_decoder_from_header(header);
+    r->failed = !d;
     for (int t = 0; t < frames && !r->failed; t++) {
         uint32_t size = get_number(r);
         const uint8_t *packet = take(r, size);
-        if (r->failed || nbc_decode(d, packet, size, x + t * (size_t)height * width))
+        if (!r->failed && nbc_decode(d, packet, size, x + t * (size_t)height * width)) {
+            if (nbc_decoder_last_error(d) == NBC_BAD_CRC)
+                r->decoder->last_error = NBL_BAD_CRC;
             r->failed = 1;
+        }
     }
     nbc_decoder_free(d);
 }
@@ -853,7 +873,7 @@ static void put_model(Buffer *o, const Block *b)
 
 static void put_block(Buffer *o, const Block *b, const Buffer *model)
 {
-    put_bytes(o, &(uint8_t){BLOCK | b->flags}, 1);
+    put_bytes(o, &(uint8_t){NBL_BLOCK | b->flags}, 1);
     put32(o, b->seed);
     put32(o, b->frames);
     for (int i = 0; i < BANDS - 1; i++)
@@ -876,9 +896,10 @@ static void put_block(Buffer *o, const Block *b, const Buffer *model)
     put_bytes(o, model->data, model->size);
 }
 
-static int get_block(Block *b, const uint8_t *packet, size_t size)
+static int get_block(NblDecoder *d, const uint8_t *packet, size_t size)
 {
-    Reader r = {packet + 1, packet + size, 0};
+    Block *b = &d->b;
+    Reader r = {packet + 1, packet + size, d, 0};
     b->flags = packet[0] & (LINEAR | NO_PROJECTION);
     b->seed = get32(&r);
     uint32_t frames = get32(&r);
@@ -989,14 +1010,6 @@ static void block_free(Block *b)
         free(all[i]);
 }
 
-struct NblDecoder {
-    Block b;
-    int groups;
-    uint8_t *offset;
-    const uint8_t *in, *end;
-    uint64_t state[STATES];
-};
-
 static uint64_t first_state(int states)
 {
     return states == 1 ? RANS_FIRST : RANS_LOW;
@@ -1094,12 +1107,21 @@ static void write_strip(const Block *b, int n, int y0, int rows, uint16_t *frame
 int nbl_decode(NblDecoder *d, const uint8_t *packet, size_t size, uint16_t *frames)
 {
     Block *b = &d->b;
-    if (size && packet[0] & BLOCK && packet[0] <= (BLOCK | LINEAR | NO_PROJECTION)) {
-        d->groups = get_block(b, packet, size) ? -1 : 0;
+    d->last_error = NBL_ERROR;
+    if (check_crc(d->header, packet, &size, NBL_CRC)) {
+        d->groups = -1;
+        d->last_error = NBL_BAD_CRC;
+        return -1;
+    }
+    int flags = size ? packet[0] & ~NBL_CRC : 0;
+    if (flags & NBL_BLOCK && flags <= (NBL_BLOCK | LINEAR | NO_PROJECTION)) {
+        d->groups = get_block(d, packet, size) ? -1 : 0;
+        if (!d->groups)
+            d->last_error = NBL_OK;
         return d->groups;
     }
     int group = d->groups, at[G], states = b->pixels < STATES_FROM ? 1 : STATES;
-    if (group < 0 || !size || packet[0] || group * G >= b->frames || first_states(d, packet + 1, packet + size, states)) {
+    if (group < 0 || !size || flags || group * G >= b->frames || first_states(d, packet + 1, packet + size, states)) {
         d->groups = -1;
         return -1;
     }
@@ -1125,6 +1147,8 @@ int nbl_decode(NblDecoder *d, const uint8_t *packet, size_t size, uint16_t *fram
     for (int k = 0; k < states; k++)
         bad |= d->state[k] != first_state(states);
     d->groups = bad ? -1 : group + 1;
+    if (!bad)
+        d->last_error = NBL_OK;
     return bad ? -1 : n;
 }
 
@@ -1149,6 +1173,21 @@ int nbl_read_header(const uint8_t header[NBL_HEADER_SIZE], int *height, int *wid
 
 NblDecoder *nbl_decoder_new(int height, int width, int is_signed)
 {
+    uint8_t header[NBL_HEADER_SIZE];
+    nbl_write_header(header, height, width, is_signed);
+    return nbl_decoder_from_header(header);
+}
+
+int nbl_decoder_last_error(const NblDecoder *d)
+{
+    return d->last_error;
+}
+
+NblDecoder *nbl_decoder_from_header(const uint8_t header[NBL_HEADER_SIZE])
+{
+    int height, width, is_signed;
+    if (nbl_read_header(header, &height, &width, &is_signed))
+        return NULL;
     NblDecoder *d = calloc(1, sizeof *d);
     if (!d)
         return NULL;
@@ -1157,6 +1196,7 @@ NblDecoder *nbl_decoder_new(int height, int width, int is_signed)
         nbl_decoder_free(d);
         return NULL;
     }
+    memcpy(d->header, header, sizeof d->header);
     return d;
 }
 
@@ -2007,7 +2047,7 @@ static double groups_size(NblEncoder *e, double scale)
     for (int band = 0; band < BANDS; band++)
         if (e->below[band])
             bits += band_bits(e, band, NULL);
-    double packet = states == 1 ? EXTRA_BYTES_ONE_STATE : EXTRA_BYTES_MANY_STATES;
+    double packet = 4 + (states == 1 ? EXTRA_BYTES_ONE_STATE : EXTRA_BYTES_MANY_STATES);
     return bits / 8 + groups * (packet + number_size((size_t)(packet + bits / 8 / groups)));
 }
 
@@ -2122,7 +2162,10 @@ static int put_packets(NblEncoder *e, const Buffer *model, double most)
     e->out.size = 0;
     put_block(&e->out, b, model);
     double chance = sqrt((double)b->pixels * b->frames) / 4;
-    double left = most - NBL_HEADER_SIZE - e->out.size - number_size(e->out.size) - chance;
+    uint8_t header[NBL_HEADER_SIZE];
+    nbl_write_header(header, b->height, b->width, b->sign_flip);
+    size_t block_size = e->out.size + 4;
+    double left = most - NBL_HEADER_SIZE - block_size - number_size(block_size) - chance;
     if (groups_size(e, high) > left)
         return 0;
     for (int i = 0; i < 24 && high > low * 1.00005; i++) {
@@ -2146,8 +2189,14 @@ static int put_packets(NblEncoder *e, const Buffer *model, double most)
         for (int i = 0; i <= groups; i++) {
             if (i)
                 put_group(e, i - 1);
+            if (e->out.failed)
+                return -1;
+            size_t start = i ? end[i - 1] : 0;
+            uint8_t *packet = e->out.data + start;
+            packet[0] |= NBL_CRC;
+            put32(&e->out, packet_crc(header, packet, e->out.size - start));
             end[i] = e->out.size;
-            size += (double)end[i] - (i ? end[i - 1] : 0) + number_size(end[i] - (i ? end[i - 1] : 0));
+            size += (double)(end[i] - start) + number_size(end[i] - start);
         }
         if (e->out.failed)
             return -1;

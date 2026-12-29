@@ -96,6 +96,10 @@ def test_nwb_errors(tmp_path):
     with pytest.raises(ValueError, match="already in use"):
         compress(packed, tmp_path / "again.nwb", "movie")
     with h5py.File(packed, "r+") as file:
+        file["scratch/secondtake_movie"][-1] ^= 1
+    with pytest.raises(ValueError, match="checksum"):
+        decompress(packed, tmp_path / "back.nwb", "movie")
+    with h5py.File(packed, "r+") as file:
         file["scratch/secondtake_movie"][0] = 0
     with pytest.raises(ValueError, match="metadata"):
         decompress(packed, tmp_path / "back.nwb", "movie")

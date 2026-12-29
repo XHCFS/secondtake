@@ -73,4 +73,18 @@ cmp "$d/a.npy" "$d/b.npy" || fail "movie that cannot be made that small"
 "$nbc" "$d/zeros.npy" "$d/zeros.nbl" 20 > /dev/null
 [ "$(head -c 4 "$d/zeros.nbl")" = NBC3 ] || fail "lossy although the lossless file is small enough"
 
+# change one byte of the last checksum, leaving the packet sizes intact
+for f in a.nbc noise.nbl; do
+    byte=$(tail -c 1 "$d/$f" | od -An -tu1)
+    { head -c -1 "$d/$f"; printf "\\$(printf '%03o' "$((byte ^ 1))")"; } > "$d/bad"
+    "$nbc" -d "$d/bad" "$d/bad.npy" 2> "$d/error" && fail "missed damage in $f"
+    grep -q checksum "$d/error" || fail "no checksum error for $f"
+done
+
+# the tiny file has a one-byte size before the first packet
+flags=$(dd if="$d/tiny.nbc" bs=1 skip=17 count=1 2>/dev/null | od -An -tu1)
+{ head -c 17 "$d/tiny.nbc"; printf "\\$(printf '%03o' "$((flags ^ 192))")"; tail -c +19 "$d/tiny.nbc"; } > "$d/bad"
+"$nbc" -d "$d/bad" "$d/bad.npy" 2> "$d/error" && fail "accepted a packet with checksum flags flipped"
+grep -q checksum "$d/error" || fail "no error for flipped checksum flags"
+
 echo "nbc_cli_test: ok"

@@ -34,6 +34,11 @@ extern "C" {
 /* most frames in one packet */
 #define NBL_GROUP 8
 
+#define NBL_BLOCK 1   /* first byte of a block packet has this bit set */
+#define NBL_CRC 0xc0  /* both bits set for a packet with a checksum */
+
+enum { NBL_OK, NBL_ERROR, NBL_BAD_CRC };
+
 typedef struct NblEncoder NblEncoder;
 typedef struct NblDecoder NblDecoder;
 
@@ -71,14 +76,24 @@ int nbl_encode_from(NblEncoder *encoder, NblRead read, void *source, int count, 
 /* packet i of the last block, valid until the next block is coded */
 const uint8_t *nbl_packet(const NblEncoder *encoder, int i, size_t *size);
 
+/* use the stream header to select checked or legacy packets
+ * returns NULL for an invalid header or when memory runs out */
+NblDecoder *nbl_decoder_from_header(const uint8_t header[NBL_HEADER_SIZE]);
+
+/* without a header the decoder expects checksums like the 0.2 encoder writes
+ * 0.1 streams need nbl_decoder_from_header with their own header */
 NblDecoder *nbl_decoder_new(int height, int width, int is_signed);
 void nbl_decoder_free(NblDecoder *decoder);
 
+/* returns NBL_BAD_CRC for a missing or incorrect checksum, NBL_ERROR for other failures
+ * returns NBL_OK before the first packet and after a successful decode */
+int nbl_decoder_last_error(const NblDecoder *decoder);
+
 /* decodes one packet into frames, which has room for NBL_GROUP frames
  * returns the number of frames
- * 0 for the packet that starts a block
- * -1 when the packet is damaged or memory runs out
- * after -1 frames holds wrong samples
+ * returns 0 for the packet that starts a block
+ * returns -1 for damage or when memory runs out
+ * after an error frames holds wrong samples
  * every packet is then refused until the next block starts */
 int nbl_decode(NblDecoder *decoder, const uint8_t *packet, size_t size, uint16_t *frames);
 

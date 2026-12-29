@@ -32,7 +32,7 @@ Changelog = "https://github.com/XHCFS/secondtake/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 zarr = ["zarr>=3.5.0"]
 nwb = ["secondtake[zarr]", "h5py>=3", "hdmf-zarr>=0.14.1", "pynwb>=4.3.0"]
-test = ["secondtake[nwb]", "numcodecs>=0.18.0", "pytest>=9"]
+test = ["secondtake[nwb]", "google-crc32c>=1.5", "numcodecs>=0.18.0", "pytest>=9"]
 docs = ["mkdocs-material==9.8.3"]
 
 [project.entry-points."zarr.codecs"]

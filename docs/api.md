@@ -18,7 +18,7 @@ Returns the movie that `encode` stored, as an array of the same type and shape.
 - `data`: `bytes` or any buffer of bytes.
 - `shape`: when given, a movie of another shape is refused before it takes much memory.
 
-Raises `ValueError` when the data are damaged. The formats have no checksum, so some damage gives wrong pixels and no error.
+Raises `ValueError` on a checksum mismatch or other detected damage. Since 0.2.0 both formats store CRC-32C per packet. Legacy packets have no checksum and may decode incorrectly after damage. Supply `shape` to catch a changed frame count.
 
 ## secondtake.nwb
 

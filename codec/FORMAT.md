@@ -9,7 +9,7 @@ The decoder uses integers only. All numbers wider than a byte are little-endian.
 | bytes | content |
 |---|---|
 | 0-3 | the letters `NBC3` |
-| 4-7 | 1 when the samples are signed, 0 when they are not |
+| 4-7 | flags, bit 0 for signed samples and bit 1 for mandatory packet checksums, all other bits zero |
 | 8-11 | height |
 | 12-15 | width |
 
@@ -18,6 +18,18 @@ Signed samples are coded as `sample XOR 0x8000`, which maps -32768 to 0 and 3276
 ## File of the command line tool
 
 The header, then for each frame the size of its packet and the packet. The size takes 1 to 4 bytes: each holds 7 bits, the lowest 7 first, and the high bit is set in every byte but the last. The number of frames is not stored, so a file cut short after a whole packet is a valid shorter recording.
+
+## Packet checksum (both formats)
+
+Since secondtake 0.2.0, writers set bit 1 (`0x02`) of byte 4 in the 16-byte header of both NBC3 and NBL1. The 0.1 decoders reject these headers because they only accept 0 or 1 in bytes 4–7.
+
+In a marked stream every packet must have both high bits set in its first byte (`0xc0`). The packet ends with a four-byte little-endian CRC-32C (Castagnoli). Its size includes these four bytes. This applies to NBC3 frames, NBL1 blocks and groups, and the NBC3 frames inside a block.
+
+Start with `0xffffffff`. Feed the 16 header bytes, then the packet from its first byte (including both high bits) up to but excluding the CRC. Omit the packet size. For an embedded NBC3 frame use the implied NBC3 header with signed samples, the checksum flag from the NBL1 header and the dimensions of the embedded movie, after stacking if applicable. For each byte XOR it into the low byte of the register, then repeat eight times the following step. Shift the register right by one, filling with zero, and XOR in `0x82f63b78` if the bit shifted out was 1. Complement the final 32 bits. The check value for the nine ASCII bytes `123456789` alone is `0xe3069283`.
+
+Verify the checksum before decoding the packet. Refuse a missing or incorrect checksum, even when both high bits have been cleared. In an unmarked 0.1 stream both high bits must be clear and there is no CRC. The packet descriptions below exclude the two high bits and the four checksum bytes.
+
+The check covers the compressed bytes and header, including the signed flag. It does not cover the container, packet order, a header with no packets or the loss of entire packets. Check the expected shape separately when known.
 
 ## Packet
 
@@ -122,7 +134,7 @@ A decoder refuses a packet when
 - in a key frame, `u` is above 65535, a whole byte is left over, or an unused bit is not 0
 - in another frame, a pixel lies outside 0 to 65535, a word is left over, or the last state is not 2^16
 
-There is no checksum. A changed bit in a key frame or in the weights can give a wrong frame that is not refused. In most cases the frame after it is. A container that has to notice every damaged bit needs its own checksum.
+A damaged key frame or a change to the weights in a legacy packet can still give wrong pixels without an error.
 
 ## How the encoder of this library finds the weights
 
@@ -133,9 +145,9 @@ This is not part of the format, any weights decode. The encoder solves the least
 Two unsigned frames of 2 x 3 pixels, `100 101 99 / 102 100 98` and `101 100 99 / 100 103 97`, as the command line tool stores them:
 
 ```
-4e 42 43 33 00 00 00 00 02 00 00 00 03 00 00 00   NBC3, not signed, height 2, width 3
-07 01 88 14 1c 12 87 01                           7 bytes: key frame
-0b 00 98 fb 67 08 a5 03 b8 0f e8 90               11 bytes: no flag, 6 bytes of state, one word
+4e 42 43 33 02 00 00 00 02 00 00 00 03 00 00 00   NBC3, unsigned with CRC, height 2, width 3
+0b c1 88 14 1c 12 87 01 c0 dc 96 67               11 bytes, key frame with CRC
+0f c0 98 fb 67 08 a5 03 b8 0f e8 90 d7 c0 65 4f   15 bytes, 6 bytes of state, one word and CRC
 ```
 
 # NBL1, the lossy format
@@ -232,7 +244,7 @@ The encoder starts one state from 2^16, and four from 2^31 each. Four states sha
 
 ## Damaged streams
 
-A decoder refuses a packet that ends too early or too late, has a value outside the ranges above, or does not end in the starting states. After that it refuses everything up to the next block packet. There is no checksum: a changed bit in the block packet can give wrong samples that are not refused.
+A decoder refuses a packet that ends too early or too late, has a value outside the ranges above, or does not end in the starting states. After that it refuses everything up to the next block packet. The [packet checksum](#packet-checksum-both-formats) protects the block and each group separately. Damage to a legacy block packet can give wrong samples without an error.
 
 ## How the encoder of this library works
 

@@ -258,8 +258,8 @@ static void decode(const char *source, const char *target)
     bool lossy = !nbl_read_header(header, &height, &width, &is_signed);
     if (!lossy && nbc_read_header(header, &height, &width, &is_signed))
         die("not an NBC3 or NBL1 file");
-    NbcDecoder *exact = lossy ? NULL : nbc_decoder_new(height, width, is_signed);
-    NblDecoder *coarse = lossy ? nbl_decoder_new(height, width, is_signed) : NULL;
+    NbcDecoder *exact = lossy ? NULL : nbc_decoder_from_header(header);
+    NblDecoder *coarse = lossy ? nbl_decoder_from_header(header) : NULL;
     if (!exact && !coarse)
         die("out of memory");
     size_t frame_size = 2 * (size_t)height * width, room = 0;
@@ -267,7 +267,7 @@ static void decode(const char *source, const char *target)
     uint8_t *packet = NULL;
     FILE *out = open_output(target, in);
     npy_put_header(out, 0, height, width, is_signed);
-    bool damaged = false;
+    bool damaged = false, bad_crc = false;
     for (int size; !damaged && (size = get_size(in)) >= 0;) {
         if ((size_t)size > room) {
             void *more = lossy || (size_t)size <= nbc_packet_bound(height, width) ? realloc(packet, size) : NULL;
@@ -277,9 +277,14 @@ static void decode(const char *source, const char *target)
             }
             packet = more, room = size;
         }
-        damaged = fread(packet, 1, size, in) != (size_t)size || (lossy && size && packet[0] && nbl_frames_left(coarse));
+        damaged = fread(packet, 1, size, in) != (size_t)size || (lossy && size && (packet[0] & NBL_BLOCK) && nbl_frames_left(coarse));
         int n = damaged ? -1 : lossy ? nbl_decode(coarse, packet, size, decoded)
-                                     : nbc_decode(exact, packet, size, decoded) ? -1 : 1;
+                                     : nbc_decode(exact, packet, size, decoded);
+        if (n < 0)
+            bad_crc = lossy ? nbl_decoder_last_error(coarse) == NBL_BAD_CRC
+                            : nbc_decoder_last_error(exact) == NBC_BAD_CRC;
+        if (!lossy && !n)
+            n = 1;
         damaged = n < 0;
         if (n > 0) {
             put(out, decoded, n * frame_size);
@@ -291,7 +296,8 @@ static void decode(const char *source, const char *target)
     npy_put_header(out, frames, height, width, is_signed);
     close_output(out);
     if (damaged || ferror(in)) {
-        fprintf(stderr, "nbc: %s is damaged or cut short, only the first %d frames were decoded\n", source, frames);
+        fprintf(stderr, "nbc: %s %s, only the first %d frames were decoded\n", source,
+                bad_crc ? "has a checksum mismatch" : "is damaged or cut short", frames);
         exit(1);
     }
     printf("%s ", source);

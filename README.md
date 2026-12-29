@@ -7,7 +7,7 @@
 
 secondtake stores calcium and voltage imaging movies 20 times smaller than raw, or bit for bit in about half the size.
 
-**The guarantee, as it was measured.** At 20 times smaller, on 40 held-out public recordings, Suite2p, CaImAn and a fixed-mask analysis found the typical decoded recording no further from the original than a second recording of the same activity. [It has limits](#limits), read them before you delete raw data.
+**Results measured with 0.1.0.** At 20 times smaller, on 40 held-out public recordings, Suite2p, CaImAn and a fixed-mask analysis found the typical decoded recording no further from the original than a second recording of the same activity. [It has limits](#limits), read them before you delete raw data.
 
 ```python
 import numpy as np
@@ -64,7 +64,8 @@ For an HDF5 NWB file with an acquisition named `movie`, use `secondtake.nwb.comp
 - Two-photon recordings alone and camera voltage recordings alone each miss one of the ten conditions, the cells that CaImAn finds again.
 - At 40 times smaller three of the ten conditions fail.
 - Weak cells lose height. In simulations a small cell with a peak of 0.7 times the pixel noise lost 13 to 15%.
-- The formats have no checksum. Zarr adds one with `Crc32cCodec`.
+- Both formats now check each packet with CRC-32C. Version 0.2 reads 0.1 files without this protection. Use `decode(data, shape=movie.shape)` to check the frame count too.
+- Version 0.2 counts checksum bytes towards the requested ratio. This can change the lossy output. The benchmark has yet to be repeated for 0.2.
 
 ## Cite
 

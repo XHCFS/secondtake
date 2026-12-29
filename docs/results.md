@@ -1,5 +1,7 @@
 # Results
 
+These results apply to the 0.1.0 encoder. Version 0.2.0 includes checksums in the size budget, which can change the lossy reconstruction. It has not been benchmarked here.
+
 All numbers are from the 40 test recordings of [CaVaBench](https://github.com/XHCFS/cavabench), 33 from photomultipliers and 7 from cameras, unless another source is named. The codec was tuned on other recordings. An earlier design had been run on the same 40 once before and failed one condition.
 
 ## 20 times smaller, under the fair rule

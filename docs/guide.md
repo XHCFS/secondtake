@@ -11,6 +11,8 @@ A movie is an array of `int16` or `uint16` in the byte order of the machine, wit
 
 `data[:4]` is `b"NBC3"` when nothing was lost and `b"NBL1"` otherwise.
 
+Both modes write a CRC-32C checksum per packet. `decode` reads older files without a checksum and raises `ValueError` on a checksum mismatch. The check does not detect every missing or reordered packet. Pass the original shape to `decode` when you know it. Update readers to 0.2 or newer before writing new files.
+
 The movie has to fit in memory. The [command line program](#command-line) reads from the file and needs about 120 MB for 1000 frames of 512 by 512 pixels.
 
 ## Zarr
@@ -36,7 +38,7 @@ Whoever reads the file needs the package installed, but does not import it. `Sec
 - **Use chunks of 1000 frames or more with a ratio.** Shorter ones have the same size and lose more. Without a ratio 250 frames are enough.
 - **Write whole chunks.** When a chunk is filled bit by bit, Zarr decodes and codes it again every time and the loss adds up.
 - **Keep whole frames in a chunk** as above.
-- `Crc32cCodec` adds a checksum of 4 bytes to each chunk. The formats have none.
+- `Crc32cCodec` adds an optional checksum of the whole chunk, including packet sizes and order. Both formats already check individual packets.
 - Zarr fills up the last chunk, and the filled frames count towards the ratio. A last chunk with few frames of its own is stored less than 20 times smaller.
 - Chunks are coded side by side in memory. When there is not enough of it, `zarr.config.set({"async.concurrency": 1})` codes one after the other.
 - A movie with time as its last axis needs `filters=zarr.codecs.TransposeCodec(order=(2, 0, 1))`.
@@ -116,11 +118,13 @@ secondtake/codec/nbc movie.npy movie.nbl 20    # 20 times smaller
 secondtake/codec/nbc -d movie.nbl back.npy     # reads both
 ```
 
-It writes the same bytes as the package. Very close to the ratio that the exact mode reaches, the two can choose different modes.
+On a checksum error it reports the number of good frames, leaves them in the output and exits with an error. It writes the same bytes as the package. Very close to the ratio that the exact mode reaches, the two can choose different modes.
 
 ## C
 
 Copy `nbc.c`, `nbl.c` and their headers from `codec` into your project, and build with `-ffp-contract=off` and without `-ffast-math`, so that every machine decodes the same lossy movie. `nbc.h` is the exact mode and `nbl.h` the lossy one, and each function is described there. Frames are coded one by one in the exact mode and in blocks of 256 MB of samples, or 256 frames when that is more, in the lossy one.
+
+Pass the 16-byte stream header to `nbc_decoder_from_header` or `nbl_decoder_from_header` to read either version. The constructors `nbc_decoder_new` and `nbl_decoder_new` expect checksums. Both decode functions return `-1` on any error. For a missing or incorrect checksum, `nbc_decoder_last_error` returns `NBC_BAD_CRC` and `nbl_decoder_last_error` returns `NBL_BAD_CRC`.
 
 ## FFmpeg
 

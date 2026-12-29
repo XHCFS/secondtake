@@ -6,6 +6,7 @@ import numpy as np
 cdef extern from "nbc.h" nogil:
     enum:
         NBC_HEADER_SIZE
+        NBC_BAD_CRC
     ctypedef struct NbcEncoder
     ctypedef struct NbcDecoder
     void nbc_write_header(uint8_t *header, int height, int width, int is_signed)
@@ -14,7 +15,8 @@ cdef extern from "nbc.h" nogil:
     NbcEncoder *nbc_encoder_new(int height, int width, int is_signed)
     void nbc_encoder_free(NbcEncoder *encoder)
     size_t nbc_encode(NbcEncoder *encoder, const uint16_t *frame, int key, uint8_t *packet)
-    NbcDecoder *nbc_decoder_new(int height, int width, int is_signed)
+    NbcDecoder *nbc_decoder_from_header(const uint8_t *header)
+    int nbc_decoder_last_error(const NbcDecoder *decoder)
     void nbc_decoder_free(NbcDecoder *decoder)
     int nbc_decode(NbcDecoder *decoder, const uint8_t *packet, size_t size, uint16_t *frame)
 
@@ -22,6 +24,8 @@ cdef extern from "nbl.h" nogil:
     enum:
         NBL_HEADER_SIZE
         NBL_GROUP
+        NBL_BLOCK
+        NBL_BAD_CRC
     ctypedef struct NblEncoder
     ctypedef struct NblDecoder
     void nbl_write_header(uint8_t *header, int height, int width, int is_signed)
@@ -31,7 +35,8 @@ cdef extern from "nbl.h" nogil:
     void nbl_encoder_free(NblEncoder *encoder)
     int nbl_encode(NblEncoder *encoder, const uint16_t *frames, int count, double target)
     const uint8_t *nbl_packet(const NblEncoder *encoder, int i, size_t *size)
-    NblDecoder *nbl_decoder_new(int height, int width, int is_signed)
+    NblDecoder *nbl_decoder_from_header(const uint8_t *header)
+    int nbl_decoder_last_error(const NblDecoder *decoder)
     void nbl_decoder_free(NblDecoder *decoder)
     int nbl_decode(NblDecoder *decoder, const uint8_t *packet, size_t size, uint16_t *frames)
     int nbl_frames_left(const NblDecoder *decoder)
@@ -155,7 +160,7 @@ def decode(data, shape=None):
     """Return the movie that encode() has stored, or raise ValueError when the data are damaged.
 
     With a shape, a movie of any other shape is refused before it takes much memory.
-    The formats have no checksum, so some damage gives wrong pixels and no error.
+    Packets written since version 0.2 have a checksum. Older packets are read without one.
     """
     cdef const uint8_t[::1] stream = data
     cdef size_t at = NBC_HEADER_SIZE, end = stream.shape[0], size
@@ -191,9 +196,9 @@ def decode(data, shape=None):
     cdef NbcDecoder *exact = NULL
     cdef NblDecoder *coarse = NULL
     if is_lossy:
-        coarse = nbl_decoder_new(height, width, is_signed)
+        coarse = nbl_decoder_from_header(&stream[0])
     else:
-        exact = nbc_decoder_new(height, width, is_signed)
+        exact = nbc_decoder_from_header(&stream[0])
     if not exact and not coarse:
         raise MemoryError
     try:
@@ -203,14 +208,19 @@ def decode(data, shape=None):
                 first, movie = movie, np.empty((room, height, width), np.uint16)
                 movie[:t] = first[:t]
                 frames = movie
-            if is_lossy and stream[at] and nbl_frames_left(coarse):
+            if is_lossy and stream[at] & NBL_BLOCK and nbl_frames_left(coarse):
                 raise ValueError(f"frame {t} is missing")
             with nogil:
                 if is_lossy:
                     n = nbl_decode(coarse, &stream[at], size, &frames[t, 0, 0])
                 else:
-                    n = -1 if nbc_decode(exact, &stream[at], size, &frames[t, 0, 0]) else 1
+                    n = nbc_decode(exact, &stream[at], size, &frames[t, 0, 0])
+                    if not n:
+                        n = 1
             if n < 0:
+                if (nbl_decoder_last_error(coarse) == NBL_BAD_CRC if is_lossy
+                        else nbc_decoder_last_error(exact) == NBC_BAD_CRC):
+                    raise ValueError(f"checksum mismatch in packet {i} at frame {t}")
                 raise ValueError(f"frame {t} is damaged")
             t += n
             if t > most:

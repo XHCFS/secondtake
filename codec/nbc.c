@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "nbc.h"
 #include "rans.h"
+#include "crc.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -62,6 +63,8 @@ struct NbcEncoder {
 
 struct NbcDecoder {
     Model m;
+    uint8_t header[NBC_HEADER_SIZE];
+    int last_error;
 };
 
 static int size_ok(int64_t height, int64_t width)
@@ -72,7 +75,7 @@ static int size_ok(int64_t height, int64_t width)
 void nbc_write_header(uint8_t header[NBC_HEADER_SIZE], int height, int width, int is_signed)
 {
     memcpy(header, "NBC3", 4);
-    write32(header + 4, !!is_signed);
+    write32(header + 4, STREAM_CRC | !!is_signed);
     write32(header + 8, height);
     write32(header + 12, width);
 }
@@ -80,15 +83,15 @@ void nbc_write_header(uint8_t header[NBC_HEADER_SIZE], int height, int width, in
 int nbc_read_header(const uint8_t header[NBC_HEADER_SIZE], int *height, int *width, int *is_signed)
 {
     uint32_t s = read32(header + 4), h = read32(header + 8), w = read32(header + 12);
-    if (memcmp(header, "NBC3", 4) || s > 1 || !size_ok(h, w))
+    if (memcmp(header, "NBC3", 4) || s & ~(STREAM_CRC | 1) || !size_ok(h, w))
         return -1;
-    *height = h, *width = w, *is_signed = s;
+    *height = h, *width = w, *is_signed = s & 1;
     return 0;
 }
 
 size_t nbc_packet_bound(int height, int width)
 {
-    return 5 * (size_t)height * width + 64;
+    return 5 * (size_t)height * width + 64 + 4;
 }
 
 static int model_alloc(Model *m, int height, int width, int is_signed)
@@ -470,7 +473,7 @@ static uint8_t *encode_frame(NbcEncoder *e, const uint16_t *frame, uint8_t *out,
     return out + (end - at);
 }
 
-size_t nbc_encode(NbcEncoder *e, const uint16_t *frame, int key, uint8_t *packet)
+static size_t encode_packet(NbcEncoder *e, const uint16_t *frame, int key, uint8_t *packet)
 {
     Model *m = &e->m;
     uint8_t *out = packet + 1;
@@ -494,7 +497,17 @@ size_t nbc_encode(NbcEncoder *e, const uint16_t *frame, int key, uint8_t *packet
             *out++ = m->weights[k] >> 8 & 255;
         }
     }
-    return encode_frame(e, frame, out, packet + nbc_packet_bound(m->height, m->width)) - packet;
+    return encode_frame(e, frame, out, packet + nbc_packet_bound(m->height, m->width) - 4) - packet;
+}
+
+size_t nbc_encode(NbcEncoder *e, const uint16_t *frame, int key, uint8_t *packet)
+{
+    uint8_t header[NBC_HEADER_SIZE];
+    size_t size = encode_packet(e, frame, key, packet);
+    nbc_write_header(header, e->m.height, e->m.width, e->m.sign_flip);
+    packet[0] |= NBC_CRC;
+    write32(packet + size, packet_crc(header, packet, size));
+    return size + 4;
 }
 
 static int decode_frame(Model *m, const uint8_t *in, size_t size, uint16_t *frame)
@@ -542,9 +555,11 @@ static int decode_frame(Model *m, const uint8_t *in, size_t size, uint16_t *fram
 
 static int decode_packet(Model *m, const uint8_t *in, size_t size, uint16_t *frame)
 {
-    if (!size || *in > (NBC_KEY | NBC_WEIGHTS))
+    if (!size)
         return -1;
-    int flags = *in++;
+    int flags = *in++ & ~NBC_CRC;
+    if (flags > (NBC_KEY | NBC_WEIGHTS))
+        return -1;
     size--;
     if (flags & NBC_KEY)
         m->weighted = 0;
@@ -563,10 +578,16 @@ static int decode_packet(Model *m, const uint8_t *in, size_t size, uint16_t *fra
 
 int nbc_decode(NbcDecoder *d, const uint8_t *packet, size_t size, uint16_t *frame)
 {
-    int err = decode_packet(&d->m, packet, size, frame);
-    if (err)
-        d->m.frames = 0;
-    return err;
+    if (check_crc(d->header, packet, &size, NBC_CRC))
+        d->last_error = NBC_BAD_CRC;
+    else if (decode_packet(&d->m, packet, size, frame))
+        d->last_error = NBC_ERROR;
+    else {
+        d->last_error = NBC_OK;
+        return 0;
+    }
+    d->m.frames = 0;
+    return -1;
 }
 
 NbcEncoder *nbc_encoder_new(int height, int width, int is_signed)
@@ -593,11 +614,29 @@ void nbc_encoder_free(NbcEncoder *e)
 
 NbcDecoder *nbc_decoder_new(int height, int width, int is_signed)
 {
+    uint8_t header[NBC_HEADER_SIZE];
+    nbc_write_header(header, height, width, is_signed);
+    return nbc_decoder_from_header(header);
+}
+
+int nbc_decoder_last_error(const NbcDecoder *d)
+{
+    return d->last_error;
+}
+
+NbcDecoder *nbc_decoder_from_header(const uint8_t header[NBC_HEADER_SIZE])
+{
+    int height, width, is_signed;
+    if (nbc_read_header(header, &height, &width, &is_signed))
+        return NULL;
     NbcDecoder *d = calloc(1, sizeof *d);
-    if (d && model_alloc(&d->m, height, width, is_signed)) {
+    if (!d)
+        return NULL;
+    if (model_alloc(&d->m, height, width, is_signed)) {
         nbc_decoder_free(d);
         return NULL;
     }
+    memcpy(d->header, header, sizeof d->header);
     return d;
 }
 

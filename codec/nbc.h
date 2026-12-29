@@ -25,6 +25,10 @@ extern "C" {
 #define NBC_KEY 1     /* key frame, decoding can start here */
 #define NBC_WEIGHTS 2 /* new neighbour weights come before the pixels */
 
+#define NBC_CRC 0xc0  /* both bits set for a packet with a checksum */
+
+enum { NBC_OK, NBC_ERROR, NBC_BAD_CRC };
+
 typedef struct NbcEncoder NbcEncoder;
 typedef struct NbcDecoder NbcDecoder;
 
@@ -57,13 +61,24 @@ void nbc_encoder_free(NbcEncoder *encoder);
  * the weights are kept and sent with frame 1, which makes a smaller stream */
 size_t nbc_encode(NbcEncoder *encoder, const uint16_t *frame, int key, uint8_t *packet);
 
+/* use the stream header to select checked or legacy packets
+ * returns NULL for an invalid header or when memory runs out */
+NbcDecoder *nbc_decoder_from_header(const uint8_t header[NBC_HEADER_SIZE]);
+
+/* without a header the decoder expects checksums like the 0.2 encoder writes
+ * 0.1 streams need nbc_decoder_from_header with their own header */
 NbcDecoder *nbc_decoder_new(int height, int width, int is_signed);
 void nbc_decoder_free(NbcDecoder *decoder);
 
+/* returns NBC_BAD_CRC for a missing or incorrect checksum, NBC_ERROR for other failures
+ * returns NBC_OK before the first packet and after a successful decode */
+int nbc_decoder_last_error(const NbcDecoder *decoder);
+
 /* decodes one packet into frame, which has room for height x width samples
- * returns 0, or -1 when the packet is damaged
- * after -1 the samples in frame mean nothing
- * and every packet is refused until the next key frame */
+ * returns 0 on success
+ * returns -1 for damage
+ * after an error the samples in frame mean nothing
+ * every packet is then refused until the next key frame */
 int nbc_decode(NbcDecoder *decoder, const uint8_t *packet, size_t size, uint16_t *frame);
 
 #ifdef __cplusplus

@@ -126,7 +126,7 @@ static uint16_t *decode(Stream stream, Shape s)
     for (int i = 0; i < stream.count; i++) {
         int n = nbl_decode(d, stream.packets[i].data, stream.packets[i].size, movie + frames * pixels);
         CHECK(n >= 0 && (frames += n) <= s.frames);
-        CHECK(!nbl_frames_left(d) == (i + 1 == stream.count || stream.packets[i + 1].data[0]));
+        CHECK(!nbl_frames_left(d) == (i + 1 == stream.count || (stream.packets[i + 1].data[0] & NBL_BLOCK)));
     }
     CHECK(frames == s.frames);
     nbl_decoder_free(d);
@@ -317,6 +317,7 @@ static void test_header(void)
     uint8_t h[NBL_HEADER_SIZE];
     int height, width, is_signed;
     nbl_write_header(h, 4096, 4096, 1);
+    CHECK(h[4] == 3);
     CHECK(!nbl_read_header(h, &height, &width, &is_signed) && height == 4096 && width == 4096 && is_signed == 1);
     h[2] = 'C';
     CHECK(nbl_read_header(h, &height, &width, &is_signed));
@@ -430,10 +431,29 @@ static void test_damage(void)
                 CHECK(nbl_decode(d, stream.packets[i].data, stream.packets[i].size, frames) == i * NBL_GROUP);
             CHECK(!memcmp(frames, good, NBL_GROUP * pixels * sizeof *frames));
         }
+        for (int hit = 0; hit < 2; hit++) {
+            Packet p = stream.packets[hit];
+            if (hit)
+                CHECK(!nbl_decode(d, stream.packets[0].data, stream.packets[0].size, frames));
+            p.data[1] ^= 1;
+            CHECK(nbl_decode(d, p.data, p.size, frames) == -1);
+            CHECK(nbl_decoder_last_error(d) == NBL_BAD_CRC);
+            p.data[1] ^= 1;
+            CHECK(nbl_decode(d, stream.packets[1].data, stream.packets[1].size, frames) == -1);
+            CHECK(nbl_decoder_last_error(d) == NBL_ERROR);
+            CHECK(!nbl_decode(d, stream.packets[0].data, stream.packets[0].size, frames));
+            CHECK(nbl_decoder_last_error(d) == NBL_OK);
+            uint8_t flags = p.data[0];
+            p.data[0] ^= NBL_CRC;
+            CHECK(nbl_decode(d, p.data, p.size, frames) == -1);
+            CHECK(nbl_decoder_last_error(d) == NBL_BAD_CRC);
+            p.data[0] = flags;
+        }
         nbl_decoder_free(d);
         free(good), free(frames), free(movie);
         free_stream(stream);
     }
+    CHECK(!wrong);
     printf("nbl_test: %d damaged streams, %d refused, %d gave wrong frames that were not\n", DAMAGED_STREAMS, refused, wrong);
 }
 

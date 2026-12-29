@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
+import google_crc32c
 import numcodecs
 import numpy as np
 import pytest
@@ -97,9 +99,22 @@ def test_strided_input(ratio):
 
 def test_example_of_format_md():
     movie = np.array([[[100, 101, 99], [102, 100, 98]], [[101, 100, 99], [100, 103, 97]]], np.uint16)
+    old = bytes.fromhex("4e42433300000000 0200000003000000 07 01 88141c128701 0b 00 98fb6708a503b80fe890")
+    assert_same(decode(old), movie)
     assert encode(movie) == bytes.fromhex(
-        "4e42433300000000 0200000003000000 07 01 88141c128701 0b 00 98fb6708a503b80fe890"
+        "4e42433302000000 0200000003000000 0b c1 88141c128701 c0dc9667 0f c0 98fb6708a503b80fe890 d7c0654f"
     )
+
+
+def test_legacy_files():
+    # both legacy files decode to the same samples
+    samples = Path(__file__).parent.parent / "ffmpeg/fate-suite/nbc"
+    lossless = (samples / "lossless.nbc").read_bytes()
+    lossy = (samples / "escape.nbl").read_bytes()
+    assert lossless[4:8] == b"\0\0\0\0" and lossy[4:8] == b"\0\0\0\0"
+    movie = decode(lossless)
+    assert movie.shape == (203, 2, 3)
+    assert_same(decode(lossy), movie)
 
 
 @pytest.mark.parametrize(
@@ -186,7 +201,43 @@ def test_damage_never_crashes(shape, ratio, times):
             decode(bad)
         except ValueError:
             refused += 1
-    assert refused > times * 3 / 4
+    assert refused == times
+
+
+@pytest.mark.parametrize("ratio", [None, 5])
+def test_packet_checksums(ratio):
+    data = encode(make_movie((40, 32, 32)), ratio)
+    assert data[:4] == (b"NBL1" if ratio else b"NBC3")
+    assert data[4:8] == b"\x02\0\0\0"
+    offsets = [4]
+    at = 16
+    for part in packets(data):
+        flags = at + next(i for i, byte in enumerate(part) if byte < 128) + 1
+        assert data[flags] & 0xc0 == 0xc0
+        bad = bytearray(data)
+        bad[flags] ^= 0xc0
+        with pytest.raises(ValueError, match="checksum"):
+            decode(bad)
+        offsets.extend((at + len(part) // 2, at + len(part) - 1))
+        at += len(part)
+    for offset in offsets:
+        bad = bytearray(data)
+        bad[offset] ^= 1 if offset == 4 else 0xff
+        with pytest.raises(ValueError, match="checksum"):
+            decode(bad)
+
+
+def test_embedded_frames_require_checksums():
+    data = (Path(__file__).parent.parent / "ffmpeg/fate-suite/nbc/escape.nbl").read_bytes()
+    header = data[:4] + b"\x02" + data[5:16]
+    block = bytearray(packets(data)[0])
+    # wrap the legacy movies in a marked block with a valid outer checksum
+    assert block[:3] == b"\xd0\x02\x01"
+    block[0] += 4
+    block[2] |= 0xc0
+    crc = google_crc32c.value(header + block[2:])
+    with pytest.raises(ValueError, match="checksum"):
+        decode(header + block + crc.to_bytes(4, "little"))
 
 
 def test_numcodecs():
@@ -261,14 +312,15 @@ def test_zarr_time_last(tmp_path):
     assert_same(array[:], movie)
 
 
-def test_zarr_checksum_finds_damage(tmp_path):
+@pytest.mark.parametrize("compressors", [None, zarr.codecs.Crc32cCodec()])
+def test_zarr_checksum_finds_damage(tmp_path, compressors):
     movie = make_movie()
     zarr.create_array(
         tmp_path / "m",
         data=movie,
         chunks=movie.shape,
         serializer=SecondtakeCodec(),
-        compressors=zarr.codecs.Crc32cCodec(),
+        compressors=compressors,
     )
     assert_same(zarr.open_array(tmp_path / "m")[:], movie)
     chunk = tmp_path / "m/c/0/0/0"

@@ -92,10 +92,14 @@ static void free_packets(Packet *packets, int frames)
     free(packets);
 }
 
-static void check_decode(const Packet *packets, const uint16_t *movie, Shape s, int is_signed)
+static void check_decode(const Packet *packets, const uint16_t *movie, Shape s, int is_signed, int legacy)
 {
     size_t n = (size_t)s.height * s.width;
-    NbcDecoder *d = nbc_decoder_new(s.height, s.width, is_signed);
+    uint8_t header[NBC_HEADER_SIZE];
+    nbc_write_header(header, s.height, s.width, is_signed);
+    if (legacy)
+        header[4] = is_signed;
+    NbcDecoder *d = nbc_decoder_from_header(header);
     uint16_t *frame = malloc(n * sizeof *frame);
     CHECK(d && frame);
     for (int t = 0; t < s.frames; t++) {
@@ -122,10 +126,10 @@ static void test_round_trips(void)
         for (int mode = 0; mode < 6; mode++) {
             int is_signed = mode & 1, fit_first = mode < 2, key_every = mode < 4 ? s.frames : 20;
             Packet *packets = encode(movie, s, is_signed, fit_first, key_every);
-            check_decode(packets, movie, s, is_signed);
+            check_decode(packets, movie, s, is_signed, 0);
             int weights_at = fit_first ? 1 : FIT_FRAMES;
             if (s.kind == SHARED_NOISE && s.frames > weights_at && mode < 4)
-                CHECK(packets[weights_at].data[0] == NBC_WEIGHTS);
+                CHECK(packets[weights_at].data[0] == (NBC_CRC | NBC_WEIGHTS));
             if (s.kind == FEW_VALUES && s.frames > 1)
                 CHECK(packets[1].size < (size_t)s.height * s.width);
             free_packets(packets, s.frames);
@@ -139,7 +143,11 @@ static void test_weights_on_key_frame(void)
     Shape s = {SHARED_NOISE, 120, 20, 33};
     uint16_t *movie = make_movie(s);
     Packet *p = encode(movie, s, 0, 1, s.frames);
-    CHECK(p[0].data[0] == NBC_KEY && p[1].data[0] == NBC_WEIGHTS);
+    CHECK(p[0].data[0] == (NBC_CRC | NBC_KEY) && p[1].data[0] == (NBC_CRC | NBC_WEIGHTS));
+    for (int i = 0; i < s.frames; i++) {
+        p[i].data[0] &= ~NBC_CRC;
+        p[i].size -= 4;
+    }
     uint8_t *key = malloc(p[0].size + 20);
     CHECK(key);
     key[0] = NBC_KEY | NBC_WEIGHTS;
@@ -151,7 +159,7 @@ static void test_weights_on_key_frame(void)
     p[1].size -= 20;
     memmove(p[1].data + 1, p[1].data + 21, p[1].size - 1);
     p[1].data[0] = 0;
-    check_decode(p, movie, s, 0);
+    check_decode(p, movie, s, 0, 1);
     free_packets(p, s.frames);
     free(movie);
 }
@@ -161,16 +169,16 @@ static void test_close_key_frames(void)
     Shape s = {SHARED_NOISE, 60, 20, 33};
     uint16_t *movie = make_movie(s);
     Packet *p = encode(movie, s, 0, 0, 10);
-    CHECK(p[1].data[0] == 0 && p[41].data[0] == NBC_WEIGHTS);
-    check_decode(p, movie, s, 0);
+    CHECK(p[1].data[0] == NBC_CRC && p[41].data[0] == (NBC_CRC | NBC_WEIGHTS));
+    check_decode(p, movie, s, 0, 0);
     free_packets(p, s.frames);
     free(movie);
 
     s.frames = 120;
     movie = make_movie(s);
     p = encode(movie, s, 0, 0, 100);
-    CHECK(p[101].data[0] == NBC_WEIGHTS && p[117].data[0] == NBC_WEIGHTS);
-    check_decode(p, movie, s, 0);
+    CHECK(p[101].data[0] == (NBC_CRC | NBC_WEIGHTS) && p[117].data[0] == (NBC_CRC | NBC_WEIGHTS));
+    check_decode(p, movie, s, 0, 0);
     free_packets(p, s.frames);
     free(movie);
 }
@@ -180,8 +188,9 @@ static void test_header(void)
     uint8_t good[NBC_HEADER_SIZE], bad[NBC_HEADER_SIZE];
     int h, w, is_signed;
     nbc_write_header(good, 4096, 4096, 1);
+    CHECK(good[4] == 3);
     CHECK(!nbc_read_header(good, &h, &w, &is_signed) && h == 4096 && w == 4096 && is_signed == 1);
-    static const uint8_t damage[][2] = {{3, '2'}, {4, 2}, {8, 1}, {9, 0}, {15, 255}};
+    static const uint8_t damage[][2] = {{3, '2'}, {4, 4}, {8, 1}, {9, 0}, {15, 255}};
     for (size_t k = 0; k < sizeof damage / sizeof *damage; k++) {
         memcpy(bad, good, sizeof bad);
         bad[damage[k][0]] = damage[k][1];
@@ -241,7 +250,21 @@ static void test_damage(void)
     }
     printf("nbc_test: %d damaged streams, %d refused at the damaged frame, %d later, %d gave a wrong frame first\n",
            DAMAGED_STREAMS, refused_at_once, refused_later, wrong_accepted);
-    CHECK(refused_at_once + refused_later >= DAMAGED_STREAMS * 99 / 100);
+    CHECK(refused_at_once == DAMAGED_STREAMS && !wrong_accepted);
+    NbcDecoder *d = nbc_decoder_new(s.height, s.width, 0);
+    CHECK(d);
+    packets[0].data[1] ^= 1;
+    CHECK(nbc_decode(d, packets[0].data, packets[0].size, frame) == -1);
+    CHECK(nbc_decoder_last_error(d) == NBC_BAD_CRC);
+    CHECK(nbc_decode(d, packets[1].data, packets[1].size, frame) == -1);
+    CHECK(nbc_decoder_last_error(d) == NBC_ERROR);
+    packets[0].data[1] ^= 1;
+    CHECK(!nbc_decode(d, packets[0].data, packets[0].size, frame));
+    CHECK(nbc_decoder_last_error(d) == NBC_OK);
+    packets[1].data[0] ^= NBC_CRC;
+    CHECK(nbc_decode(d, packets[1].data, packets[1].size, frame) == -1);
+    CHECK(nbc_decoder_last_error(d) == NBC_BAD_CRC);
+    nbc_decoder_free(d);
     free_packets(packets, s.frames);
     free(movie);
     free(frame);
