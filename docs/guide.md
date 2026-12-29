@@ -46,6 +46,43 @@ For Zarr format 2 and other users of numcodecs the compressor is `secondtake.num
 
 ## NWB
 
+### HDF5
+
+For an existing HDF5 file, start at `compress` below and use the name of the acquisition in your file. Here is a small example from scratch.
+
+```python
+from datetime import datetime, timezone
+
+from pynwb import NWBFile, NWBHDF5IO
+from pynwb.image import ImageSeries
+from secondtake.nwb import compress, decompress
+
+nwb = NWBFile("one cell", "example", datetime(2026, 1, 1, tzinfo=timezone.utc))
+nwb.add_acquisition(ImageSeries(name="movie", data=movie, unit="counts", rate=30.0))
+with NWBHDF5IO("source.nwb", mode="w") as io:
+    io.write(nwb)
+
+compress("source.nwb", "packed.nwb", "movie")
+decompress("packed.nwb", "back.nwb", "movie")
+with NWBHDF5IO("back.nwb", mode="r") as io:
+    assert np.array_equal(io.read().acquisition["movie"].data[:], movie)
+```
+
+Add `ratio=20` to `compress` for a smaller copy with loss. The ratio applies to the movie alone. Both calls write a new file and leave the input alone. They handle an embedded `TwoPhotonSeries`, `OnePhotonSeries` or `ImageSeries` that fits in memory.
+
+You can open the packed file in PyNWB or HDF5 without secondtake. The acquisition keeps the timing, unit and imaging plane. Its `format` is `secondtake` and its data have shape (frames, 0, 0). The pixels are stored once, as a one-dimensional array of bytes at `/scratch/secondtake_movie`, where `movie` is the acquisition name. The scratch description (the HDF5 `notes` attribute) is JSON giving the codec, acquisition name, shape, dtype and original format.
+
+```python
+with NWBHDF5IO("packed.nwb", mode="r") as io:
+    stored = io.read().scratch["secondtake_movie"]
+    print(stored.description)
+    stream = stored.data[:].tobytes()
+```
+
+These are the bytes of an `.nbc` or `.nbl` file. Use `secondtake.decode(stream)` for the array alone, or `decompress` to put the pixels back in the acquisition and remove that scratch entry.
+
+### NWB-Zarr
+
 ```python
 from datetime import datetime, timezone
 
@@ -65,7 +102,7 @@ with NWBZarrIO("movie.nwb.zarr", mode="w") as io:
     io.write(nwb)
 ```
 
-`TwoPhotonSeries` takes `data` in the same way. NWB files in HDF5 are not supported.
+`TwoPhotonSeries` takes `data` in the same way. So does `OnePhotonSeries`.
 
 ## Command line
 

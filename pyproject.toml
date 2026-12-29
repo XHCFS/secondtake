@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "secondtake"
-version = "0.1.0"
+version = "0.2.0"
 description = "Compression of calcium and voltage imaging movies, lossless or 20 times smaller, for Python, Zarr and NWB"
 readme = "README.md"
 license = "Apache-2.0"
@@ -31,7 +31,7 @@ Changelog = "https://github.com/XHCFS/secondtake/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 zarr = ["zarr>=3.5.0"]
-nwb = ["secondtake[zarr]", "hdmf-zarr>=0.14.1", "pynwb>=4.3.0"]
+nwb = ["secondtake[zarr]", "h5py>=3", "hdmf-zarr>=0.14.1", "pynwb>=4.3.0"]
 test = ["secondtake[nwb]", "numcodecs>=0.18.0", "pytest>=9"]
 docs = ["mkdocs-material==9.8.3"]
 

@@ -53,7 +53,9 @@ zarr.create_array(
 movie = zarr.open_array("movie.zarr")[:]
 ```
 
-The [guide](docs/guide.md) has the same for NWB files, Zarr format 2, the command line, C and FFmpeg.
+## NWB
+
+For an HDF5 NWB file with an acquisition named `movie`, use `secondtake.nwb.compress("source.nwb", "small.nwb", "movie", ratio=20)` after `import secondtake.nwb`. Omit the ratio to keep every bit. PyNWB can open the result without a plugin. [The guide](docs/guide.md#nwb) shows how to restore the pixels and how to use NWB-Zarr.
 
 ## Limits
 

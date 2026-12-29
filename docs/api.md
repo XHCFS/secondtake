@@ -20,6 +20,16 @@ Returns the movie that `encode` stored, as an array of the same type and shape.
 
 Raises `ValueError` when the data are damaged. The formats have no checksum, so some damage gives wrong pixels and no error.
 
+## secondtake.nwb
+
+### `compress(source, target, series, ratio=None)`
+
+Writes a new HDF5 NWB file with the named acquisition stored in [scratch space](guide.md#hdf5). The acquisition must be an embedded `ImageSeries`, `OnePhotonSeries` or `TwoPhotonSeries` with 3D 16-bit integer data. The movie must fit in memory. The ratio works as in `encode`.
+
+### `decompress(source, target, series)`
+
+Writes a new HDF5 NWB file with the named acquisition restored. Both functions take file paths and an acquisition name, require a target that does not exist and return `None`.
+
 ## secondtake.zarr
 
 ### `SecondtakeCodec(ratio=None)`

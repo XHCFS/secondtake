@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "Mohamed Ismail"
     given-names: "Saifelden"
-version: 0.1.0
-date-released: 2026-12-28
+version: 0.2.0
+date-released: 2026-12-29
 license: Apache-2.0
 repository-code: "https://github.com/XHCFS/secondtake"
 preferred-citation:
