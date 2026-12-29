@@ -7,7 +7,7 @@
 
 secondtake stores calcium and voltage imaging movies 20 times smaller than raw, or bit for bit in about half the size.
 
-**Results measured with 0.1.0.** At 20 times smaller, on 40 held-out public recordings, Suite2p, CaImAn and a fixed-mask analysis found the typical decoded recording no further from the original than a second recording of the same activity. [It has limits](#limits), read them before you delete raw data.
+**Results measured with 0.1.0.** At 20 times smaller, on noisier copies (A1) of 40 held-out public recordings, Suite2p, CaImAn and a fixed-mask analysis found the typical decoded recording no further from A1 than a second recording of the same activity. [It has limits](#limits), read them before you delete raw data.
 
 ```python
 import numpy as np
@@ -59,12 +59,15 @@ For an HDF5 NWB file with an acquisition named `movie`, use `secondtake.nwb.comp
 
 ## Limits
 
-- **The guarantee holds for the median recording, not for each one.** Most of the 40 hold few cells.
-- **It held under a stricter check.** The second recordings are simulated. A first run had their noise too strong on 17 of the 40, which made the rule too lenient there. The run repeated with corrected noise also met all ten conditions at 20 times, and a separate program reached the same verdict.
-- Two-photon recordings alone and camera voltage recordings alone each miss one of the ten conditions, the cells that CaImAn finds again.
-- At 40 times smaller three of the ten conditions fail.
+- **The guarantee holds for the median recording, not for each one.** Most of the 40 hold few cells. Suite2p accepted no cell in 14 of the 40 and CaImAn none in 9.
+- These results are for v0.1.0 on noisier copies (A1) of the recordings. At 20 times smaller, with the corrected noise, all ten conditions held. The nine medians and their 95% intervals are in [Results](docs/results.md).
+- The two-photon recordings meet all ten conditions at overlap 0.8. The 7 camera voltage recordings miss two CaImAn conditions.
+- Both cells-found-again conditions miss at overlap 0.5.
+- The noise of a pixel stayed within 0.6% of the original on 39 of the 40.
+- The size of 40 times is untested with the corrected noise.
+- The first-noise reading is historical and lives in cavabench results/historical.
 - Weak cells lose height. In simulations a small cell with a peak of 0.7 times the pixel noise lost 13 to 15%.
-- Both formats now check each packet with CRC-32C. Version 0.2 reads 0.1 files without this protection. Use `decode(data, shape=movie.shape)` to check the frame count too.
+- Both formats now check each packet with CRC-32C. A header flag marks that every packet carries a checksum. Version 0.2 reads 0.1 files without this protection. Use `decode(data, shape=movie.shape)` to check the frame count too.
 - Version 0.2 counts checksum bytes towards the requested ratio. This can change the lossy output. The benchmark has yet to be repeated for 0.2.
 
 ## Cite
@@ -75,4 +78,4 @@ Cite the [paper][paper] and this repository, [CITATION.cff](CITATION.cff) has bo
 
 The library and the package are under Apache-2.0, and the patches in [ffmpeg](ffmpeg/README.md) are under LGPL-2.1-or-later because FFmpeg asks for it.
 
-[paper]: PAPER_URL
+[paper]: https://arxiv.org/abs/2612.45252

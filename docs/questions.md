@@ -6,12 +6,12 @@
 - **Not the lossy mode when you study weak signals**, such as cells below the noise of a pixel, neuropil, or activity spread over the whole image. Weak cells lose height.
 - **Not the lossy mode when the brightness of the lamp or laser changes** during the recording. Each pixel has one noise level for a whole block of 256 MB of samples, about 500 frames of 512 by 512 pixels, so the dark part comes back with too much noise. Flicker of the whole image makes the loss larger.
 - **Not the lossy mode on very dim unsigned recordings.** Samples cannot go below 0, so such a movie comes back brighter and with less noise.
-- **Not for averaged, denoised or motion-corrected movies with a ratio.** It was only tested on raw recordings.
+- **Not the lossy mode on averaged or denoised movies.** The lossy tests included motion-corrected and registered series: the Allen tuning movie is MotionCorrectedTwoPhotonSeries, and the ten GENIE test movies are Registered movie 0.
 - Not for color, floating point, 8-bit movies or single images.
 
 ## Why 20 times and not more?
 
-At 40 times three of the ten conditions fail. The package takes any ratio, but 20 is the size that was tested and held.
+The size of 40 times failed with the first noise and was not tested with the corrected noise. The package takes any ratio, but 20 is the size that was tested and held.
 
 ## Is the exact mode smaller than JPEG XL?
 

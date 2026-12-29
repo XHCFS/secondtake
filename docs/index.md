@@ -1,6 +1,6 @@
 # Getting started
 
-secondtake stores calcium and voltage imaging movies in two ways. The exact mode keeps every bit in about half the size. With `ratio=20` the file is 20 times smaller than raw, and in tests of version 0.1.0 Suite2p and CaImAn typically found the decoded movie no further from the original than a second recording of the same activity. [The fair rule](fair-rule.md) explains what that means, and [Results](results.md) what was measured and where it fails.
+secondtake stores calcium and voltage imaging movies in two ways. The exact mode keeps every bit in about half the size. With `ratio=20` the file is 20 times smaller than raw, and in tests of version 0.1.0 on noisier copies (A1) of the recordings, Suite2p and CaImAn typically found the decoded movie no further from A1 than a second recording of the same activity. [The fair rule](fair-rule.md) explains what that means, and [Results](results.md) what was measured and where it fails.
 
 ## Install
 

@@ -28,7 +28,7 @@ Writes a new HDF5 NWB file with the named acquisition stored in [scratch space](
 
 ### `decompress(source, target, series)`
 
-Writes a new HDF5 NWB file with the named acquisition restored. Both functions take file paths and an acquisition name, require a target that does not exist and return `None`.
+Writes a new HDF5 NWB file with the named acquisition restored. Both functions take file paths and an acquisition name, require a target that does not exist and return `None`. After a lossy restore the comments of the acquisition say that the pixels were restored from a lossy store of that many bytes.
 
 ## secondtake.zarr
 
@@ -44,4 +44,4 @@ Compressor for Zarr format 2 and other users of numcodecs, with the id `secondta
 
 ## C
 
-[`nbc.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbc.h) and [`nbl.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbl.h) describe every function.
+[`nbc.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbc.h) and [`nbl.h`](https://github.com/XHCFS/secondtake/blob/main/codec/nbl.h) describe every function. `nbc_decode` and `nbl_decode` return `-1` on any error. After a failure, `nbc_decoder_last_error` and `nbl_decoder_last_error` say whether it was a checksum mismatch.

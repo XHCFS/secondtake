@@ -10,9 +10,13 @@ date-released: 2026-12-29
 license: Apache-2.0
 repository-code: "https://github.com/XHCFS/secondtake"
 preferred-citation:
-  type: unpublished
-  title: "Analysis-aware coding of calcium and voltage imaging video"
+  type: article
+  title: "Judging lossy compression of calcium and voltage imaging against a second recording of the same activity"
   authors:
     - family-names: "Mohamed Ismail"
       given-names: "Saifelden"
   year: 2026
+  url: "https://arxiv.org/abs/2612.45252"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.45252"

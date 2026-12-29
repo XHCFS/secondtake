@@ -2,7 +2,7 @@
 
 No lossy file gives exactly the same analysis as its original. The question is how much difference is acceptable.
 
-Two recordings of the same activity differ too, because each has its own noise. Suite2p and CaImAn do not find the same cells, traces and events in both. So a second recording is a natural yardstick. **A decoded movie passes when the analysis finds it no further from the original than a second recording would be.**
+Two recordings of the same activity differ too, because each has its own noise. Suite2p and CaImAn do not find the same cells, traces and events in both. So a second recording is a natural yardstick. **A decoded movie passes when the analysis finds it no further from the movie that was stored than a second recording would be.**
 
 ![The trace of one cell in the original, in the decoded movie and in a second recording. The decoded trace correlates with the original at least as well as the second recording does.](assets/rule-light.svg#only-light)
 ![The trace of one cell in the original, in the decoded movie and in a second recording. The decoded trace correlates with the original at least as well as the second recording does.](assets/rule-dark.svg#only-dark)
@@ -11,18 +11,18 @@ The figure shows one cell of a made-up movie. The original is on top, the movie 
 
 ## How it is measured
 
-1. **Make two recordings out of one.** Noise with the statistics of the recording is added to it, and the same noise is subtracted from it. The two results hold the same activity and, when the noise is Gaussian, independent noise. The first is the original and the second is the second recording.
-2. **Store the original** and decode it.
-3. **Run the same analysis on all three** with the same settings.
-4. **Compare each with the original.** There are nine measures: cells found again, new cells, trace correlation and event F1 score for Suite2p and for CaImAn, and the correlation of traces read with the same masks.
+1. **Make a noisier copy and a second recording.** For a recording X, noise e with the statistics of the recording is drawn. The noisier copy is A1 = X + e, and the second recording is X - e. A1 has twice the noise variance of X. The two copies hold the same activity and, when the noise is Gaussian, independent noise.
+2. **Store A1** and decode it. The test builds the store from a noisier copy A1 = X + e and compares with A1, as the paper does.
+3. **Run the same analysis on the decoded movie, on A1 and on the second recording** with the same settings.
+4. **Compare each with A1.** There are nine measures: cells found again, new cells, trace correlation and event F1 score for Suite2p and for CaImAn, and the correlation of traces read with the same masks.
 5. **Take the difference** between the decoded movie's value and the second recording's, and its median over all recordings. The lower end of the 95% interval may be at most 0.02 below zero, or 0.005 for correlations.
-6. The tenth condition is the size, a median of at least 20 times smaller than raw.
+6. The tenth condition is the size, a median of at least 20 times smaller than A1.
 
 The rule, the program and the settings were frozen before the 40 test recordings were read with it.
 
 ## What it does not say
 
 - It is a statement about the typical recording of a collection. It says nothing about a single one.
-- The second recordings are simulated. **Their noise was too strong at the size of a cell on 17 of the 40 recordings**, which makes the rule too lenient there. Repeated with corrected noise, the store again met all ten conditions at 20 times, and a separate program reached the same verdict.
+- The second recordings are simulated. The published verdict uses the corrected noise. The first-noise reading is historical and lives in cavabench results/historical.
 - It covers the analyses that were run. An analysis of single pixels, of weak background signals or of the noise itself is not covered.
 - It is not the strict rule, near equality with the original itself. A second recording does not pass that one either.

@@ -2,7 +2,7 @@
 
 ## Movies
 
-A movie is an array of `int16` or `uint16` in the byte order of the machine, with the shape (frames, height, width). A frame has at most 2^24 pixels. Store raw recordings, before motion correction or denoising. The lossy mode was only tested on those.
+A movie is an array of `int16` or `uint16` in the byte order of the machine, with the shape (frames, height, width). A frame has at most 2^24 pixels. The lossy tests included motion-corrected and registered series: the Allen tuning movie is MotionCorrectedTwoPhotonSeries, and the ten GENIE test movies are Registered movie 0.
 
 `encode(movie, ratio=20)` gives a file that is at least 20 times smaller than the array. There are two exceptions:
 
@@ -81,7 +81,7 @@ with NWBHDF5IO("packed.nwb", mode="r") as io:
     stream = stored.data[:].tobytes()
 ```
 
-These are the bytes of an `.nbc` or `.nbl` file. Use `secondtake.decode(stream)` for the array alone, or `decompress` to put the pixels back in the acquisition and remove that scratch entry.
+These are the bytes of an `.nbc` or `.nbl` file. Use `secondtake.decode(stream)` for the array alone, or `decompress` to put the pixels back in the acquisition and remove that scratch entry. After a lossy restore the comments of the acquisition say that the pixels were restored from a lossy store of that many bytes.
 
 ### NWB-Zarr
 
