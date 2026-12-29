@@ -1,0 +1,313 @@
+From bed39b5497149289606f62df452d02fbc1f5a6e9 Mon Sep 17 00:00:00 2001
+From: Saifelden Mohamed Ismail <saifeldenmi@gmail.com>
+Date: Tue, 29 Dec 2026 17:37:25 +0100
+Subject: [PATCH] avcodec: write and verify CRC-32C in microscope recording
+ packets
+
+---
+ libavcodec/nbc3.c          | 19 ++++++++++++++++++
+ libavcodec/nbc3.h          | 13 ++++++++++--
+ libavcodec/nbc3dec.c       | 41 ++++++++++++++++++++++++++++----------
+ libavcodec/nbc3enc.c       | 11 ++++++----
+ libavcodec/nbl1dec.c       | 17 +++++++++++++---
+ libavformat/nbcdec.c       |  2 +-
+ tests/ref/fate/nbc3-signed |  4 ++--
+ 7 files changed, 84 insertions(+), 23 deletions(-)
+
+diff --git a/libavcodec/nbc3.c b/libavcodec/nbc3.c
+index 3b1213d..985f696 100644
+--- a/libavcodec/nbc3.c
++++ b/libavcodec/nbc3.c
+@@ -22,14 +22,33 @@
+ #include <string.h>
+
+ #include "libavutil/attributes.h"
++#include "libavutil/crc.h"
+ #include "libavutil/error.h"
+ #include "libavutil/mem.h"
++#include "libavutil/thread.h"
+
+ #include "nbc3.h"
+
+ #define REBUILD_PART 32
+ #define HALVE_ABOVE  (UINT64_C(1) << 31)
+
++static AVCRC crc_table[1024];
++
++static av_cold void init_crc(void)
++{
++    av_crc_init(crc_table, 1, 32, 0x82f63b78, sizeof(crc_table));
++}
++
++uint32_t ff_nbc3_crc(const uint8_t *header, const uint8_t *data, int size)
++{
++    static AVOnce once = AV_ONCE_INIT;
++    uint32_t crc;
++
++    ff_thread_once(&once, init_crc);
++    crc = av_crc(crc_table, UINT32_MAX, header, NBC3_HEADER_SIZE);
++    return ~av_crc(crc_table, crc, data, size);
++}
++
+ av_cold int ff_nbc3_init(NBC3Model *m, int width, int height, int is_signed)
+ {
+     m->width     = width;
+diff --git a/libavcodec/nbc3.h b/libavcodec/nbc3.h
+index a1fcc8d..eddedfc 100644
+--- a/libavcodec/nbc3.h
++++ b/libavcodec/nbc3.h
+@@ -40,15 +40,18 @@
+  * because the noise of a microscope grows with the light
+  *
+  * extradata is the header of the stream
+- * NBC3, then signed flag, height and width as 32-bit little-endian */
++ * NBC3, then flags, height and width as 32-bit little-endian */
+ #define NBC3_TAG         MKTAG('N', 'B', 'C', '3')
+ #define NBC3_HEADER_SIZE 16
++#define NBC3_STREAM_CRC  2
+ #define NBC3_MAX_PIXELS  (1 << 24)
+
+ /* first byte of a packet, any of these */
+ #define NBC3_KEY     1 /* key frame, decoding can start here */
+ #define NBC3_WEIGHTS 2 /* new neighbour weights come before the pixels */
+
++#define NBC3_CRC  0xc0 /* both high bits set for a packet with a checksum */
++
+ /* prediction */
+ #define NBC3_WINDOW      8
+ #define NBC3_TAPS        10
+@@ -115,13 +118,19 @@ void ff_nbc3_key_end(NBC3Model *m);
+ void ff_nbc3_frame_begin(NBC3Model *m);
+ void ff_nbc3_frame_end(NBC3Model *m);
+
++uint32_t ff_nbc3_crc(const uint8_t *header, const uint8_t *data, int size);
++
++/* verify the checksum and return the packet size without it */
++int ff_nbc3_check_packet(void *logctx, const uint8_t *header, const uint8_t *data, int size);
++
+ /* sets the frame size and the pixel format from the extradata
+  * returns 1 when the samples are signed, 0 when they are not */
+ int ff_nbc3_decode_header(AVCodecContext *avctx, uint32_t tag);
+
+ /* m->now holds the pixels of the frame until the next packet
+  * after a damaged packet only a key frame is accepted */
+-int ff_nbc3_decode_packet(NBC3Model *m, const uint8_t *data, int size);
++int ff_nbc3_decode_packet(NBC3Model *m, void *logctx, const uint8_t *header,
++                          const uint8_t *data, int size);
+
+ /* the first rANS state of a packet, 5 to 8 bytes so that whole words follow it
+  * 0 when the packet is too short, a valid state is never 0 */
+diff --git a/libavcodec/nbc3dec.c b/libavcodec/nbc3dec.c
+index 8233b27..5207e50 100644
+--- a/libavcodec/nbc3dec.c
++++ b/libavcodec/nbc3dec.c
+@@ -34,17 +34,17 @@
+ av_cold int ff_nbc3_decode_header(AVCodecContext *avctx, uint32_t tag)
+ {
+     const uint8_t *header = avctx->extradata;
+-    uint32_t is_signed, height, width;
++    uint32_t flags, height, width;
+     int ret;
+
+     if (avctx->extradata_size < NBC3_HEADER_SIZE || AV_RL32(header) != tag) {
+         av_log(avctx, AV_LOG_ERROR, "Missing or invalid extradata\n");
+         return AVERROR_INVALIDDATA;
+     }
+-    is_signed = AV_RL32(header + 4);
+-    height    = AV_RL32(header + 8);
+-    width     = AV_RL32(header + 12);
+-    if (is_signed > 1 || !height || !width || height > NBC3_MAX_PIXELS / width) {
++    flags  = AV_RL32(header + 4);
++    height = AV_RL32(header + 8);
++    width  = AV_RL32(header + 12);
++    if (flags & ~(NBC3_STREAM_CRC | 1) || !height || !width || height > NBC3_MAX_PIXELS / width) {
+         av_log(avctx, AV_LOG_ERROR, "Invalid header\n");
+         return AVERROR_INVALIDDATA;
+     }
+@@ -54,7 +54,7 @@ av_cold int ff_nbc3_decode_header(AVCodecContext *avctx, uint32_t tag)
+         return ret;
+     avctx->pix_fmt             = AV_PIX_FMT_GRAY16LE;
+     avctx->bits_per_raw_sample = 16;
+-    return is_signed;
++    return flags & 1;
+ }
+
+ static av_cold int nbc3_decode_init(AVCodecContext *avctx)
+@@ -154,7 +154,7 @@ static int decode_inter(NBC3Model *m, GetByteContext *gb)
+
+ static int decode_packet(NBC3Model *m, GetByteContext *gb)
+ {
+-    int flags = bytestream2_get_byte(gb);
++    int flags = bytestream2_get_byte(gb) & ~NBC3_CRC;
+     int key   = flags & NBC3_KEY;
+
+     if (flags & ~(NBC3_KEY | NBC3_WEIGHTS) || !key && !m->frames)
+@@ -171,13 +171,31 @@ static int decode_packet(NBC3Model *m, GetByteContext *gb)
+     return key ? decode_key(m, gb) : decode_inter(m, gb);
+ }
+
+-int ff_nbc3_decode_packet(NBC3Model *m, const uint8_t *data, int size)
++int ff_nbc3_check_packet(void *logctx, const uint8_t *header, const uint8_t *data, int size)
++{
++    if (size <= 0)
++        return AVERROR_INVALIDDATA;
++    if (!(header[4] & NBC3_STREAM_CRC) && !(data[0] & NBC3_CRC))
++        return size;
++    if (!(header[4] & NBC3_STREAM_CRC) || (data[0] & NBC3_CRC) != NBC3_CRC || size < 5 ||
++        ff_nbc3_crc(header, data, size - 4) != AV_RL32(data + size - 4)) {
++        av_log(logctx, AV_LOG_ERROR, "Packet checksum mismatch\n");
++        return AVERROR_INVALIDDATA;
++    }
++    return size - 4;
++}
++
++int ff_nbc3_decode_packet(NBC3Model *m, void *logctx, const uint8_t *header,
++                          const uint8_t *data, int size)
+ {
+     GetByteContext gb;
+     int ret;
+
+-    bytestream2_init(&gb, data, size);
+-    ret = decode_packet(m, &gb);
++    ret = ff_nbc3_check_packet(logctx, header, data, size);
++    if (ret >= 0) {
++        bytestream2_init(&gb, data, ret);
++        ret = decode_packet(m, &gb);
++    }
+     if (ret < 0)
+         m->frames = 0;
+     return ret;
+@@ -187,7 +205,8 @@ static int nbc3_decode_frame(AVCodecContext *avctx, AVFrame *frame,
+                              int *got_frame, AVPacket *avpkt)
+ {
+     NBC3Model *m = avctx->priv_data;
+-    int ret = ff_nbc3_decode_packet(m, avpkt->data, avpkt->size);
++    int ret = ff_nbc3_decode_packet(m, avctx, avctx->extradata,
++                                    avpkt->data, avpkt->size);
+     int key;
+
+     if (ret < 0)
+diff --git a/libavcodec/nbc3enc.c b/libavcodec/nbc3enc.c
+index 1903369..503f8be 100644
+--- a/libavcodec/nbc3enc.c
++++ b/libavcodec/nbc3enc.c
+@@ -68,7 +68,7 @@ static av_cold int nbc3_encode_init(AVCodecContext *avctx)
+     avctx->extradata      = header;
+     avctx->extradata_size = NBC3_HEADER_SIZE;
+     bytestream_put_le32(&header, NBC3_TAG);
+-    bytestream_put_le32(&header, s->is_signed);
++    bytestream_put_le32(&header, NBC3_STREAM_CRC | s->is_signed);
+     bytestream_put_le32(&header, avctx->height);
+     bytestream_put_le32(&header, avctx->width);
+
+@@ -246,12 +246,12 @@ static int nbc3_encode_frame(AVCodecContext *avctx, AVPacket *pkt,
+               avctx->gop_size >= 0 && s->since_key >= avctx->gop_size;
+     uint8_t *out;
+     int size;
+-    int ret = ff_alloc_packet(avctx, pkt, 5 * (int64_t)m->pixels + 64);
++    int ret = ff_alloc_packet(avctx, pkt, 5 * (int64_t)m->pixels + 64 + 4);
+
+     if (ret < 0)
+         return ret;
+     out  = pkt->data + 1;
+-    size = pkt->size - 1;
++    size = pkt->size - 1 - 4;
+
+     if (key || s->fitted == FIT_COUNT)
+         judge_weights(s);
+@@ -277,7 +277,10 @@ static int nbc3_encode_frame(AVCodecContext *avctx, AVPacket *pkt,
+         size = encode_inter(s, frame, out, size);
+     }
+     s->since_key++;
+-    pkt->size   = out + size - pkt->data;
++    pkt->data[0] |= NBC3_CRC;
++    pkt->size = out + size - pkt->data;
++    AV_WL32(pkt->data + pkt->size, ff_nbc3_crc(avctx->extradata, pkt->data, pkt->size));
++    pkt->size += 4;
+     *got_packet = 1;
+     return 0;
+ }
+diff --git a/libavcodec/nbl1dec.c b/libavcodec/nbl1dec.c
+index 077ed13..4bf085d 100644
+--- a/libavcodec/nbl1dec.c
++++ b/libavcodec/nbl1dec.c
+@@ -155,6 +155,7 @@ typedef struct Offsets {
+ typedef struct NBL1Context {
+     int width, height, pixels;
+     int columns, patches; /* patches in a row and in the frame */
++    int stream_crc;
+     int sign_flip;        /* 0x8000 when the samples are signed, turns them into unsigned ones */
+     ptrdiff_t stride;     /* floats in a row of plane */
+
+@@ -406,10 +407,16 @@ static int decode_movie(NBL1Context *s, GetByteContext *gb, int16_t *out,
+                         int frames, int64_t height, int width)
+ {
+     NBC3Model *m = &s->model;
++    uint8_t header[NBC3_HEADER_SIZE];
+     int ret;
+
+     if (height > NBC3_MAX_PIXELS / width)
+         return AVERROR_INVALIDDATA;
++    /* embedded movies inherit the checksum flag and use signed samples */
++    AV_WL32(header,      NBC3_TAG);
++    AV_WL32(header + 4,  1 | s->stream_crc);
++    AV_WL32(header + 8,  height);
++    AV_WL32(header + 12, width);
+     ret = ff_nbc3_init(m, width, height, 1);
+     m->frames = 0;
+     for (int t = 0; t < frames && ret >= 0; t++) {
+@@ -418,7 +425,7 @@ static int decode_movie(NBL1Context *s, GetByteContext *gb, int16_t *out,
+             ret = AVERROR_INVALIDDATA;
+             break;
+         }
+-        ret = ff_nbc3_decode_packet(m, gb->buffer, size);
++        ret = ff_nbc3_decode_packet(m, NULL, header, gb->buffer, size);
+         bytestream2_skipu(gb, size);
+         for (int i = 0; i < m->pixels && ret >= 0; i++)
+             *out++ = m->now[i] - 0x8000;
+@@ -934,8 +941,11 @@ static int decode_packet(AVCodecContext *avctx, const AVPacket *pkt)
+     GetByteContext gb;
+     int flags, left, ret;
+
+-    bytestream2_init(&gb, pkt->data, pkt->size);
+-    flags = bytestream2_get_byte(&gb);
++    ret = ff_nbc3_check_packet(avctx, avctx->extradata, pkt->data, pkt->size);
++    if (ret < 0)
++        return ret;
++    bytestream2_init(&gb, pkt->data, ret);
++    flags = bytestream2_get_byte(&gb) & ~NBC3_CRC;
+     left  = s->group < 0 ? 0 : s->frames - s->group * GROUP;
+     if (flags & FLAG_BLOCK && flags <= (FLAG_BLOCK | FLAG_LINEAR | FLAG_NO_PROJECTION)) {
+         if (left > 0)
+@@ -1005,6 +1015,7 @@ static av_cold int nbl1_decode_init(AVCodecContext *avctx)
+     s->columns   = (s->width + PATCH - 1) / PATCH;
+     s->patches   = (s->height + PATCH - 1) / PATCH * s->columns;
+     s->stride    = (s->columns * PATCH + TAPS) * GROUP;
++    s->stream_crc = avctx->extradata[4] & NBC3_STREAM_CRC;
+     s->sign_flip = is_signed ? 0x8000 : 0;
+     s->group     = -1;
+
+diff --git a/libavformat/nbcdec.c b/libavformat/nbcdec.c
+index 83e6ccb..96283bd 100644
+--- a/libavformat/nbcdec.c
++++ b/libavformat/nbcdec.c
+@@ -44,7 +44,7 @@ static int nbc_probe(const AVProbeData *p)
+     uint32_t tag = AV_RL32(p->buf);
+
+     if (p->buf_size < HEADER_SIZE || tag != NBC3_TAG && tag != NBL1_TAG ||
+-        AV_RL32(p->buf + 4) > 1 || !AV_RL32(p->buf + 8) || !AV_RL32(p->buf + 12))
++        AV_RL32(p->buf + 4) > 3 || !AV_RL32(p->buf + 8) || !AV_RL32(p->buf + 12))
+         return 0;
+     return AVPROBE_SCORE_MAX;
+ }
+diff --git a/tests/ref/fate/nbc3-signed b/tests/ref/fate/nbc3-signed
+index 3606ef3..f880f1f 100644
+--- a/tests/ref/fate/nbc3-signed
++++ b/tests/ref/fate/nbc3-signed
+@@ -1,4 +1,4 @@
+-74b4f845387212ade474e18c84faf80d *tests/data/fate/nbc3-signed.nut
+-1073016 tests/data/fate/nbc3-signed.nut
++af7b9fa237024428bb32eedbce2eb5a8 *tests/data/fate/nbc3-signed.nut
++1073256 tests/data/fate/nbc3-signed.nut
+ 4dada0795adf50f7a0e60861658f86ea *tests/data/fate/nbc3-signed.out.rawvideo
+ stddev:    0.00 PSNR:999.99 MAXDIFF:    0 bytes:  1058400/  1058400

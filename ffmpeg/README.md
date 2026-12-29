@@ -1,6 +1,8 @@
 # FFmpeg patches
 
-Eight patches that teach FFmpeg both formats of secondtake. They read NBC3 (exact) and NBL1 (lossy) from `.nbc` and `.nbl` files and write NBC3 into Matroska, NUT and AVI. There is no encoder for NBL1, use the package or `nbc`. The patches are not part of FFmpeg yet.
+Nine patches that teach FFmpeg both formats of secondtake. They read NBC3 (exact) and NBL1 (lossy) from `.nbc` and `.nbl` files and write NBC3 into Matroska, NUT and AVI. There is no encoder for NBL1, use the package or `nbc`. The patches are not part of FFmpeg yet.
+
+Apply all nine for secondtake 0.2.0. The last patch adds CRC-32C to the NBC3 encoder and checks it in both decoders. Both decoders require checksums when the stream header marks them as mandatory, including on frames inside NBL1 blocks. They still read unmarked 0.1 files. Use `-xerror` to stop FFmpeg at the first decoding error.
 
 They are made for FFmpeg at commit [4bb3912](https://github.com/FFmpeg/FFmpeg/commit/4bb39122545d627f11db62ff3fb503c1d27218aa) of 23 December 2026.
 

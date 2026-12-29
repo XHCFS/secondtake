@@ -7,6 +7,7 @@ A version 0.x may change the file formats. This file says when it does.
 - `secondtake.nwb.compress` and `decompress` for HDF5 NWB acquisitions, with the movie in NWB scratch space
 - CRC-32C checks on NBC3 frames and NBL1 blocks and groups, including the header in each check. A new header flag requires checksums on every packet, including embedded frames. Old streams still decode. New streams need an updated reader.
 - Checksum bytes count towards the target size, so lossy samples can differ from 0.1.0. The published results are for 0.1.0.
+- A ninth FFmpeg patch to write and verify the checksums in NBC3 and verify them in NBL1.
 
 ## 0.1.0, 28 December 2026
 
