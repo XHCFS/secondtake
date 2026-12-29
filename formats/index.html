@@ -1,0 +1,1233 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Calcium and voltage imaging movies, 20 times smaller or bit for bit">
+      
+      
+      
+        <link rel="canonical" href="https://XHCFS.github.io/secondtake/formats/">
+      
+      
+        <link rel="prev" href="../api/">
+      
+      
+        <link rel="next" href="../questions/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>File formats - secondtake</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#nbc3-a-lossless-format-for-microscope-recordings" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="secondtake" class="md-header__button md-logo" aria-label="secondtake" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m20.84 2.18-3.93.78 2.74 3.54 1.97-.4zm-6.87 1.36L12 3.93l2.75 3.53 1.96-.39zm-4.9.96-1.97.41 2.75 3.53 1.96-.39zm-4.91 1-.98.19a1.995 1.995 0 0 0-1.57 2.35L2 10l4.9-.97zM20 12v8H4v-8zm2-2H2v10a2 2 0 0 0 2 2h16c1.11 0 2-.89 2-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            secondtake
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              File formats
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Dark"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Light"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/XHCFS/secondtake" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XHCFS/secondtake
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="secondtake" class="md-nav__button md-logo" aria-label="secondtake" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m20.84 2.18-3.93.78 2.74 3.54 1.97-.4zm-6.87 1.36L12 3.93l2.75 3.53 1.96-.39zm-4.9.96-1.97.41 2.75 3.53 1.96-.39zm-4.91 1-.98.19a1.995 1.995 0 0 0-1.57 2.35L2 10l4.9-.97zM20 12v8H4v-8zm2-2H2v10a2 2 0 0 0 2 2h16c1.11 0 2-.89 2-2z"/></svg>
+
+    </a>
+    secondtake
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/XHCFS/secondtake" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XHCFS/secondtake
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fair-rule/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The fair rule
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File formats
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    File formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#header" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Header
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-of-the-command-line-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File of the command line tool
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packet-checksum-both-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packet checksum (both formats)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packet
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-frame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key frame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prediction-in-the-other-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prediction in the other frames
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pixels-of-the-other-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pixels of the other frames
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#damaged-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Damaged streams
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-encoder-of-this-library-finds-the-weights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the encoder of this library finds the weights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../questions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Questions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Citing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#header" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Header
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-of-the-command-line-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File of the command line tool
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packet-checksum-both-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packet checksum (both formats)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packet
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-frame" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key frame
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prediction-in-the-other-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prediction in the other frames
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pixels-of-the-other-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pixels of the other frames
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#damaged-streams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Damaged streams
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-encoder-of-this-library-finds-the-weights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the encoder of this library finds the weights
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="nbc3-a-lossless-format-for-microscope-recordings">NBC3, a lossless format for microscope recordings<a class="headerlink" href="#nbc3-a-lossless-format-for-microscope-recordings" title="Permanent link">&para;</a></h1>
+<p>A recording is a sequence of frames of 16-bit samples, all of the same height and width, at most 2^24 pixels each. A stream is a header of 16 bytes and one packet per frame. The stream does not store the size of a packet, the file or container around it does.</p>
+<p>The decoder uses integers only. All numbers wider than a byte are little-endian. <code>/</code> rounds down and <code>&gt;&gt;</code> is an arithmetic shift (it rounds down for negative values). Pixels are in raster order, row by row from the top, each row from the left. Pixel <code>i</code> is at row <code>y</code> and column <code>x</code>, with <code>i = y * width + x</code>.</p>
+<h2 id="header">Header<a class="headerlink" href="#header" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>bytes</th>
+<th>content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0-3</td>
+<td>the letters <code>NBC3</code></td>
+</tr>
+<tr>
+<td>4-7</td>
+<td>flags, bit 0 for signed samples and bit 1 for mandatory packet checksums, all other bits zero</td>
+</tr>
+<tr>
+<td>8-11</td>
+<td>height</td>
+</tr>
+<tr>
+<td>12-15</td>
+<td>width</td>
+</tr>
+</tbody>
+</table>
+<p>Signed samples are coded as <code>sample XOR 0x8000</code>, which maps -32768 to 0 and 32767 to 65535. Everything below works on these unsigned values, from 0 to 65535. The decoder applies the XOR again on output.</p>
+<h2 id="file-of-the-command-line-tool">File of the command line tool<a class="headerlink" href="#file-of-the-command-line-tool" title="Permanent link">&para;</a></h2>
+<p>The header, then for each frame the size of its packet and the packet. The size takes 1 to 4 bytes: each holds 7 bits, the lowest 7 first, and the high bit is set in every byte but the last. The number of frames is not stored, so a file cut short after a whole packet is a valid shorter recording.</p>
+<h2 id="packet-checksum-both-formats">Packet checksum (both formats)<a class="headerlink" href="#packet-checksum-both-formats" title="Permanent link">&para;</a></h2>
+<p>Since secondtake 0.2.0, writers set bit 1 (<code>0x02</code>) of byte 4 in the 16-byte header of both NBC3 and NBL1. The 0.1 decoders reject these headers because they only accept 0 or 1 in bytes 4–7.</p>
+<p>In a marked stream every packet must have both high bits set in its first byte (<code>0xc0</code>). The packet ends with a four-byte little-endian CRC-32C (Castagnoli). Its size includes these four bytes. This applies to NBC3 frames, NBL1 blocks and groups, and the NBC3 frames inside a block.</p>
+<p>Start with <code>0xffffffff</code>. Feed the 16 header bytes, then the packet from its first byte (including both high bits) up to but excluding the CRC. Omit the packet size. For an embedded NBC3 frame use the implied NBC3 header with signed samples, the checksum flag from the NBL1 header and the dimensions of the embedded movie, after stacking if applicable. For each byte XOR it into the low byte of the register, then repeat eight times the following step. Shift the register right by one, filling with zero, and XOR in <code>0x82f63b78</code> if the bit shifted out was 1. Complement the final 32 bits. The check value for the nine ASCII bytes <code>123456789</code> alone is <code>0xe3069283</code>.</p>
+<p>Verify the checksum before decoding the packet. Refuse a missing or incorrect checksum, even when both high bits have been cleared. In an unmarked 0.1 stream both high bits must be clear and there is no CRC. The packet descriptions below exclude the two high bits and the four checksum bytes.</p>
+<p>The check covers the compressed bytes and header, including the signed flag. It does not cover the container, packet order, a header with no packets or the loss of entire packets. Check the expected shape separately when known.</p>
+<h2 id="packet">Packet<a class="headerlink" href="#packet" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>bytes</th>
+<th>content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>flags: 1 = key frame, 2 = new neighbour weights. Other bits are 0</td>
+</tr>
+<tr>
+<td>20, only with flag 2</td>
+<td>10 weights as signed 16-bit numbers, in units of 1/4096</td>
+</tr>
+<tr>
+<td>the rest</td>
+<td>the pixels</td>
+</tr>
+</tbody>
+</table>
+<p>The first packet is a key frame. A key frame starts the model afresh: nothing from earlier packets is used after it, and the weights are switched off until a packet brings new ones. A key frame may carry weights itself, they apply from the next frame on. In other frames new weights apply to the frame that carries them and to those after it.</p>
+<h2 id="key-frame">Key frame<a class="headerlink" href="#key-frame" title="Permanent link">&para;</a></h2>
+<p>Each pixel is predicted from its neighbours in the same frame and the difference is stored with an adaptive Golomb-Rice code.</p>
+<p><strong>Prediction.</strong> With <code>a</code> the pixel to the left, <code>b</code> the one above and <code>c</code> the one above left:</p>
+<ul>
+<li><code>c &gt;= max(a, b)</code>: the prediction is <code>min(a, b)</code></li>
+<li><code>c &lt;= min(a, b)</code>: it is <code>max(a, b)</code></li>
+<li>otherwise <code>a + b - c</code></li>
+</ul>
+<p>In the first row it is <code>a</code>, in the first column <code>b</code>, and 0 for the very first pixel.</p>
+<p><strong>Difference.</strong> <code>r = pixel - prediction</code>, brought into -32768 to 32767 by adding or subtracting 65536. The decoder computes <code>pixel = (prediction + r) mod 65536</code>. <code>r</code> is stored as <code>u = 2 * r</code> when it is not negative and <code>u = -2 * r - 1</code> when it is.</p>
+<p><strong>Parameter.</strong> Two numbers follow the size of the differences: <code>sum = 64</code> and <code>count = 1</code> at the start of the frame. For each pixel, <code>k</code> is the smallest number from 0 with <code>count * 2^k &gt;= sum</code>. After the pixel, <code>sum</code> grows by <code>|r|</code> and <code>count</code> by 1, and when <code>count</code> reaches 64 both are halved (<code>sum = sum / 2</code>, <code>count = 32</code>).</p>
+<p><strong>Bits.</strong> Bits fill each byte from the lowest bit up, and the lowest bit of a number comes first. With <code>q = u / 2^k</code>:</p>
+<ul>
+<li><code>q &lt; 16</code>: <code>q</code> zeros, a one, then the <code>k</code> low bits of <code>u</code></li>
+<li>otherwise: 16 zeros, then the 16 bits of <code>u</code></li>
+</ul>
+<p>The unused high bits of the last byte are 0.</p>
+<h2 id="model">Model<a class="headerlink" href="#model" title="Permanent link">&para;</a></h2>
+<p>The other frames are coded with a model that encoder and decoder update in the same way. <code>T</code> is the number of frames since the key frame, so 1 for the frame after it.</p>
+<p><strong>Window.</strong> <code>sum[i]</code> is the sum of pixel <code>i</code> over the last <code>n = min(T, 8)</code> frames, the key frame included. The mean is <code>mean[i] = (sum[i] + n / 2) / n</code>.</p>
+<p><strong>Bins.</strong> The key frame sorts the values 0 to 65535 into 64 bins of brightness. Let <code>s[0] &lt;= s[1] &lt;= ...</code> be the <code>N</code> pixels of the key frame in order of value. For <code>k</code> from 1 to 63:</p>
+<ul>
+<li><code>place = k * (N - 1)</code>, <code>j = place / 64</code>, <code>f = place mod 64</code></li>
+<li><code>edge[k] = s[j] + ((s[min(j + 1, N - 1)] - s[j]) * f + 63) / 64</code></li>
+</ul>
+<p>The bin of a value <code>v</code> is the number of edges that are <code>&lt;= v</code>.</p>
+<p><strong>Symbols.</strong> The difference <code>r</code> between a pixel and its prediction gives symbol <code>r + 1023</code> when it lies in -1023 to 1023, and symbol 2047, the escape, otherwise. That makes 2048 symbols.</p>
+<p><strong>Counts.</strong> Each bin has one count per symbol. A key frame sets every count to 1. Then each of its pixels adds 16 to one count: the bin is the one of its prediction in the key frame, and the symbol the one of <code>pixel - prediction</code>, without adding or subtracting 65536. Each pixel of the other frames adds 16 to the count of its symbol in the bin of its mean. The tables below are built before the frame, so the counts of a frame only matter from the next one on.</p>
+<p><strong>Tables.</strong> Before each frame that is not a key frame, for each bin, with <code>total</code> the sum of its counts:</p>
+<ol>
+<li>When <code>total &gt; 2^31</code>, every count becomes <code>(count + 1) / 2</code>, <code>total</code> is summed again and the table is built in step 3 whatever step 2 says.</li>
+<li>When the bin has a table since the key frame, and <code>built</code> was <code>total</code> at that time, the old table stays if <code>(total - built) * 32 &lt; total</code>.</li>
+<li>Otherwise the frequency of each symbol is <code>1 + count * (2^20 - 2048) / total</code>, computed with 64 bits. What is missing to a sum of 2^20 is added to the symbol with the largest count, the first one when several are equal.</li>
+</ol>
+<p><code>start[s]</code> is the sum of the frequencies of the symbols before <code>s</code>.</p>
+<h2 id="prediction-in-the-other-frames">Prediction in the other frames<a class="headerlink" href="#prediction-in-the-other-frames" title="Permanent link">&para;</a></h2>
+<p>Without weights the prediction of pixel <code>i</code> is <code>mean[i]</code>.</p>
+<p>With weights <code>w[0]</code> to <code>w[9]</code>, let <code>change[j] = pixel[j] - mean[j]</code> in the present frame, <code>p1</code> the frame before it and <code>p2</code> the one before that. All pixels used are already decoded. A value is 0 when a pixel it needs lies outside the frame, and <code>f[7]</code> is 0 when <code>T</code> is 1.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>f[0]</code></td>
+<td><code>change</code> one to the left</td>
+</tr>
+<tr>
+<td><code>f[1]</code></td>
+<td><code>change</code> two to the left</td>
+</tr>
+<tr>
+<td><code>f[2]</code></td>
+<td><code>change</code> one above</td>
+</tr>
+<tr>
+<td><code>f[3]</code></td>
+<td><code>change</code> two above</td>
+</tr>
+<tr>
+<td><code>f[4]</code></td>
+<td><code>change</code> above left</td>
+</tr>
+<tr>
+<td><code>f[5]</code></td>
+<td><code>change</code> above right</td>
+</tr>
+<tr>
+<td><code>f[6]</code></td>
+<td><code>p1[i] - mean[i]</code></td>
+</tr>
+<tr>
+<td><code>f[7]</code></td>
+<td><code>p2[i] - mean[i]</code></td>
+</tr>
+<tr>
+<td><code>f[8]</code></td>
+<td><code>p1 - mean</code> one above</td>
+</tr>
+<tr>
+<td><code>f[9]</code></td>
+<td><code>p1 - mean</code> one to the left</td>
+</tr>
+</tbody>
+</table>
+<p><code>mean</code> is always the one of the present frame. The prediction is <code>mean[i] + ((w[0] * f[0] + ... + w[9] * f[9] + 2048) &gt;&gt; 12)</code>, limited to 0 to 65535. The sum needs more than 32 bits.</p>
+<h2 id="pixels-of-the-other-frames">Pixels of the other frames<a class="headerlink" href="#pixels-of-the-other-frames" title="Permanent link">&para;</a></h2>
+<p>One rANS block (range asymmetric numeral system) holds the whole frame. It starts with the state, in <code>5 + (size - 5) mod 4</code> bytes, where <code>size</code> is the size of the block. 32-bit words fill the rest.</p>
+<p>For each pixel, with the table of the bin of <code>mean[i]</code>:</p>
+<ol>
+<li><code>slot = state mod 2^20</code>. The symbol <code>s</code> is the one with <code>start[s] &lt;= slot &lt; start[s] + frequency[s]</code>.</li>
+<li><code>state = frequency[s] * (state / 2^20) + slot - start[s]</code>, then refill.</li>
+<li>For the escape: <code>low = state mod 2^10</code>, <code>state = state / 2^10</code>, refill, <code>high = state mod 2^7</code>, <code>state = state / 2^7</code>, refill. Then <code>r = high * 1024 + low - 65535</code>. For other symbols <code>r = s - 1023</code>.</li>
+<li>The pixel is the prediction plus <code>r</code>.</li>
+</ol>
+<p>Refill: when <code>state &lt; 2^31</code> and words are left, <code>state = state * 2^32 + next word</code>. The state always fits in 64 bits.</p>
+<p>The encoder starts from the state 2^16 and codes the pixels from the last to the first, so the decoder ends with the state 2^16 and no word left.</p>
+<h2 id="damaged-streams">Damaged streams<a class="headerlink" href="#damaged-streams" title="Permanent link">&para;</a></h2>
+<p>A decoder refuses a packet when</p>
+<ul>
+<li>it is empty, a flag other than 1 and 2 is set, or it ends too early</li>
+<li>it is not a key frame and no key frame came before it, or a packet was refused since the last key frame</li>
+<li>in a key frame, <code>u</code> is above 65535, a whole byte is left over, or an unused bit is not 0</li>
+<li>in another frame, a pixel lies outside 0 to 65535, a word is left over, or the last state is not 2^16</li>
+</ul>
+<p>A damaged key frame or a change to the weights in a legacy packet can still give wrong pixels without an error.</p>
+<h2 id="how-the-encoder-of-this-library-finds-the-weights">How the encoder of this library finds the weights<a class="headerlink" href="#how-the-encoder-of-this-library-finds-the-weights" title="Permanent link">&para;</a></h2>
+<p>This is not part of the format, any weights decode. The encoder solves the least-squares problem <code>change[i] = w[0] * f[0] + ... + w[9] * f[9]</code> over all pixels of frames 8 to 108. Each weight is rounded to 1/4096 and limited to 16 bits. While it collects these frames, it also estimates the bits each of them needs without weights and with the weights found so far. It sends the weights only when the estimate is lower with them. A neighbour that brings nothing new gets weight 0, like the pixel above in a line scan with one row.</p>
+<h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
+<p>Two unsigned frames of 2 x 3 pixels, <code>100 101 99 / 102 100 98</code> and <code>101 100 99 / 100 103 97</code>, as the command line tool stores them:</p>
+<div class="highlight"><pre><span></span><code>4e 42 43 33 02 00 00 00 02 00 00 00 03 00 00 00   NBC3, unsigned with CRC, height 2, width 3
+0b c1 88 14 1c 12 87 01 c0 dc 96 67               11 bytes, key frame with CRC
+0f c0 98 fb 67 08 a5 03 b8 0f e8 90 d7 c0 65 4f   15 bytes, 6 bytes of state, one word and CRC
+</code></pre></div>
+<h1 id="nbl1-the-lossy-format">NBL1, the lossy format<a class="headerlink" href="#nbl1-the-lossy-format" title="Permanent link">&para;</a></h1>
+<p>NBL1 stores a recording in a size chosen beforehand. Every sample is kept as a whole number of large steps, and the strong signals of the cells are stored apart from the noise. The side parts of a block are small NBC3 movies, so a decoder of NBL1 needs one of NBC3.</p>
+<p>A stream is a header and then blocks. The block packet says how many frames follow, so a decoder can tell when packets are missing at the end of a block, but not when whole blocks are. The header is that of NBC3 with the letters <code>NBL1</code>. A block is one block packet and then one group packet for every 8 frames, the last one for the 1 to 8 frames left. The file of the command line tool stores the size before every packet as above.</p>
+<p>A <em>number</em> below is an unsigned integer in 1 to 5 bytes, written like the size of a packet. A <em>float</em> is an IEEE 754 number of 32 bits. The frame is cut into patches of 32 x 32 pixels from the top left, those at the right and lower edge can be smaller. Patches are in raster order. A strip is 32 pixel columns wide, the last one can be narrower.</p>
+<h2 id="block-packet">Block packet<a class="headerlink" href="#block-packet" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>bytes</th>
+<th>content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>flags: 1 always, 2 = linear values, 4 = no projection</td>
+</tr>
+<tr>
+<td>4</td>
+<td>seed of the block, any number</td>
+</tr>
+<tr>
+<td>4</td>
+<td>frames <code>T</code> in the block, at most 2^20</td>
+</tr>
+<tr>
+<td>16</td>
+<td>the steps of bands 0 to 3, floats from 1/64 to 65536</td>
+</tr>
+<tr>
+<td>10</td>
+<td>the shares of bands 0 to 4, unsigned 16-bit, in units of 1/65535</td>
+</tr>
+<tr>
+<td>numbers</td>
+<td>43 points for each band that has a frame, in units of 1/256</td>
+</tr>
+<tr>
+<td>10 for each strip, then 6</td>
+<td>filter 1: three taps along x (signed 16-bit, in units of 1/4096) and a gain (float) for each strip, then three taps along y</td>
+</tr>
+<tr>
+<td>the same</td>
+<td>filter 2</td>
+</tr>
+<tr>
+<td>4</td>
+<td>mean step, float</td>
+</tr>
+<tr>
+<td>4</td>
+<td>mean start, signed 32-bit</td>
+</tr>
+<tr>
+<td>movie</td>
+<td>noise level of each pixel, one frame</td>
+</tr>
+<tr>
+<td>movie</td>
+<td>mean of each pixel, one frame</td>
+</tr>
+<tr>
+<td>movie</td>
+<td>only when there are still pixels: their values in raster order, one frame of height 1</td>
+</tr>
+<tr>
+<td>4</td>
+<td>model unit, float</td>
+</tr>
+<tr>
+<td>numbers</td>
+<td>the number of components of each patch</td>
+</tr>
+<tr>
+<td>1, then movie</td>
+<td>only when there is a component: the time courses, <code>T</code> frames of height 1 with a column for each component</td>
+</tr>
+<tr>
+<td>1, then movie</td>
+<td>only when there is a component: the footprints, a frame of 32 x 32 for each component</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Points.</strong> The first point <code>p</code> of a band is stored as <code>2 * p</code>, or <code>-2 * p - 1</code> when it is negative. The others are stored as the difference to the one before. No point is beyond 2^28.</p>
+<p><strong>Movies.</strong> Each frame is the size of an NBC3 packet, as a number, and the packet. There is no NBC3 header: height and width are known and the samples are signed. The means and still values are read as unsigned from the same 16 bits. The byte before the last two movies is 0, or 1 when the frames are stacked into a single tall frame.</p>
+<p><strong>Order of components.</strong> Patch by patch. In a footprint, pixel <code>(y, x)</code> of the patch is at row <code>y</code> and column <code>x</code>. What lies outside the frame is 0.</p>
+<h2 id="values-both-ends-derive">Values both ends derive<a class="headerlink" href="#values-both-ends-derive" title="Permanent link">&para;</a></h2>
+<p>All of this uses 64-bit floating point, and results that are kept for the pixels are rounded to 32 bits.</p>
+<ul>
+<li>A noise level of -17 marks a still pixel: it has the same value in every frame of the block. Other levels give the noise <code>sd = 2^(level / 8)</code>, from -16 to 136.</li>
+<li>The mean of a pixel is <code>(mean start + mean) * mean step</code>.</li>
+<li>A component has the footprint <code>u = unit * footprint</code> and the time course <code>v = time course / length(footprint)</code>, with <code>length</code> the square root of the sum of squares.</li>
+<li>The orthonormal footprints <code>q</code> of a patch come from its footprints in their order, each made orthogonal to those before (Gram-Schmidt, done twice) and then scaled to length 1. One that keeps less than 1/1000 of its length is set to 0 and does not count.</li>
+<li>The factor of a patch and band is <code>1 / sqrt(max(1 - n / live * (1 - share), 1e-6))</code>, with <code>n</code> the number of footprints <code>q</code> that count and <code>live</code> the pixels of the patch that are not still.</li>
+</ul>
+<p><strong>Curve.</strong> The curve of a band is its distribution. <code>x[0]</code> to <code>x[42]</code> are the points and <code>z[0]</code> to <code>z[42]</code> their places on the scale of the normal distribution. <code>N</code> is <code>Phi</code>, the share of the normal distribution below a place.</p>
+<ul>
+<li>The 43 shares are <code>e</code>, then 1e-5, 1e-4, 3e-4, 1e-3, 3e-3, .01, .02, .035, .06, .09, .13, .17, .21, .25, .29, .33, .37, .41, .45, .48, then .5, and then one minus the same in reverse. <code>e</code> is the smaller of 0.5e-5 and <code>0.5 / count</code>, with <code>count</code> the values in the band: its frames times the pixels that are not still.</li>
+<li><code>z[i]</code> is the place with <code>N(z[i])</code> equal to the share.</li>
+<li>Between two points <code>z</code> is a straight line. Below <code>x[0]</code> its slope is <code>(z[1] - z[0]) / (x[1] - x[0] + .01)</code>, above <code>x[42]</code> it is <code>(z[42] - z[41]) / (x[42] - x[41] + .01)</code>. When several points are equal, the last one counts from there on.</li>
+<li><code>F(u) = N(z(u))</code> is the share of the band below <code>u</code>.</li>
+</ul>
+<p><strong>Offsets.</strong> Offset <code>j</code>, from 0 to 31, is <code>off = (j + .5) / 32 - .5</code>.</p>
+<p><strong>Numbers of a band.</strong> With <code>D</code> its step, the known whole numbers are <code>low</code> to <code>high</code>. First <code>low = floor(x[0] / D - .5)</code>, <code>high = ceil(x[42] / D + .5)</code> and <code>middle = floor(x[21] / D + .5)</code>. Then <code>low</code> is raised to at least <code>middle - 127</code> and <code>high</code> lowered to at most <code>middle + 127</code>. That makes <code>n = high - low + 1</code> symbols, and symbol <code>n</code> is the escape for all other numbers.</p>
+<p><strong>Tables.</strong> For each offset, the probability of number <code>k</code> is <code>F((k - off + .5) * D) - F((k - off - .5) * D)</code>, and that of the escape is one minus the share between both ends. Each is raised to at least 2^-20. With <code>sum</code> their sum, the frequency is <code>1 + floor(p / sum * (2^20 - n - 1))</code>. What is missing to 2^20 is added to the symbol with the largest probability, the first one when several are equal.</p>
+<p><strong>Values.</strong> Number <code>k</code> at offset <code>off</code> has the centre <code>y = (k - off) * D</code>. With flag 2 it decodes to <code>y / sqrt(1 + D * D / 12)</code>. Without it, <code>P</code> is the mean of <code>F</code> between <code>y - D / 2</code> and <code>y + D / 2</code>, computed from the integral of <code>F</code> and not from samples. The value is the place on the curve with <code>F(value) = P</code>. It is <code>x[0]</code> when <code>P</code> is not above <code>N(z[0])</code>, and <code>x[42]</code> when it is not below <code>N(z[42])</code>.</p>
+<h2 id="group-packet">Group packet<a class="headerlink" href="#group-packet" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>bytes</th>
+<th>content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>the rest</td>
+<td>the whole numbers of the group</td>
+</tr>
+</tbody>
+</table>
+<p>Each pixel has 8 places in a group. In a full group, place 0 belongs to band 0 (the means of 8 frames), place 4 to band 1 (differences over 8 frames), places 2 and 6 to band 2 (over 4 frames), and places 1, 3, 5 and 7 to band 3 (over 2 frames). A last group with <code>m</code> &lt; 8 frames uses places 0 to <code>m - 1</code>, all of band 4, which has the step of band 2.</p>
+<p><strong>Offsets.</strong> Place <code>c</code> of pixel <code>i</code> has index <code>8 * i + c</code>. Number <code>index / 12</code> of a splitmix64 generator holds it in bits <code>5 * (index mod 12)</code> and the four above. Its start is <code>seed of the block * 2^32 + group</code>, with groups counted from 0 in the block. Number <code>m</code> of the generator is computed modulo 2^64: <code>a = start + (m + 1) * 0x9E3779B97F4A7C15</code>, <code>a = (a XOR a &gt;&gt; 30) * 0xBF58476D1CE4E5B9</code>, <code>a = (a XOR a &gt;&gt; 27) * 0x94D049BB133111EB</code>, <code>a = a XOR a &gt;&gt; 31</code>, with shifts that fill in zeros. Still pixels use up their offsets too.</p>
+<p><strong>Coder.</strong> The rANS of NBC3 with fixed tables. Frames under 16384 pixels have one state, stored as there. Others have four, stored first with 8 bytes each. Place <code>c</code> uses state <code>c mod 4</code>. All states take their words from the same sequence. For each pixel in raster order that is not still, for each place from 0:</p>
+<ol>
+<li><code>slot = state mod 2^20</code> gives the symbol from the table of the band and the offset, and the state changes and refills as in NBC3.</li>
+<li>For the escape, <code>low = state mod 2^16</code>, <code>state = state / 2^16</code>, refill, then <code>high</code> in the same way. The number is <code>high * 2^16 + low</code>, read as signed.</li>
+</ol>
+<p>The encoder starts one state from 2^16, and four from 2^31 each. Four states share the words, so none of them may fall below 2^31 and take a word that belongs to another. The decoder must end where the encoder started, with no word left.</p>
+<p><strong>Back to samples.</strong> The places of still pixels are 0 before and after every step, and count as 0 wherever a filter reads them. Pixels outside the frame are 0.</p>
+<ol>
+<li>Undo filter 2. First along y, from the top: <code>p = p * gain - y3 * p(y - 3) - y2 * p(y - 2) - y1 * p(y - 1)</code>, with the gain of the strip. Then along x, from the left: <code>p = p - x3 * p(x - 3) - x2 * p(x - 2) - x1 * p(x - 1)</code>, with the taps of the strip that <code>x</code> is in.</li>
+<li>Unless flag 4 is set, for each patch with a component and each place: subtract <code>q * (sum of q * p)</code> for all footprints <code>q</code> at once, then multiply by the factor of the patch and the band.</li>
+<li>In a full group, undo the Haar transform: <code>(a, b)</code> becomes <code>((a + b) * h, (a - b) * h)</code>, with <code>h</code> the square root of 1/2, for the places (0, 4), (4, 6), (0, 2), (6, 7), (4, 5), (2, 3), (0, 1) in this order. Now place <code>c</code> is frame <code>c</code> of the group.</li>
+<li>Add <code>u * v</code> of each component.</li>
+<li>Undo filter 1 in the same way as filter 2.</li>
+<li>The sample is <code>p * sd + mean</code>, limited to the range of the samples and rounded to the nearest whole number. A still pixel has its stored value.</li>
+</ol>
+<h2 id="same-samples-on-every-machine">Same samples on every machine<a class="headerlink" href="#same-samples-on-every-machine" title="Permanent link">&para;</a></h2>
+<p><code>nbl.c</code> computes <code>N</code> and its inverse from + - * / and square roots alone, in a fixed order, and the steps above with 32-bit floats. Built without fast-math and with <code>-ffp-contract=off</code>, it gives the same samples everywhere. A decoder with another normal distribution or another order of the sums can differ by one count in a few samples. A frequency of the tables could then differ too, which spoils the rest of the group, so a decoder should compute <code>N</code> to at least 14 digits.</p>
+<h2 id="damaged-streams_1">Damaged streams<a class="headerlink" href="#damaged-streams_1" title="Permanent link">&para;</a></h2>
+<p>A decoder refuses a packet that ends too early or too late, has a value outside the ranges above, or does not end in the starting states. After that it refuses everything up to the next block packet. The <a href="#packet-checksum-both-formats">packet checksum</a> protects the block and each group separately. Damage to a legacy block packet can give wrong samples without an error.</p>
+<h2 id="how-the-encoder-of-this-library-works">How the encoder of this library works<a class="headerlink" href="#how-the-encoder-of-this-library-works" title="Permanent link">&para;</a></h2>
+<p>None of this is part of the format.</p>
+<ul>
+<li>Blocks hold 256 MB of samples, or 256 frames when that is more, so with frames above 1 MB a block is larger than 256 MB. They are a multiple of 8 frames long. The last one is between half as long and one and a half times as long. For this rule a frame counts as at least 1024 pixels.</li>
+<li>The seed of a block is a hash of its samples. Recordings stored apart then have different offsets, and their noise averages out as in the originals.</li>
+<li>The noise of a pixel comes from the differences between frames, and the taps from the mean products of neighbours in at least 256 of these differences, or in all when there are fewer.</li>
+<li>The first and the last point of a band are its smallest and its largest value. The others are the values at their shares of the sorted band, on a straight line between the two neighbours.</li>
+<li>The components of a patch are the singular vectors of its filtered movie above <code>1.02 * (sqrt(T) + sqrt(live))^2</code>, the edge that white noise reaches. Their footprints are rounded to the unit. The unit starts at 1 and grows by 15% until the components take no more than a third of the size and no more than 128 MB, and those below <code>unit^2</code> times the edge are left out. A component too strong for 16 bits is split into several with the same time course.</li>
+<li>The steps are 1.7, 2.3, 3.4 and 4.8 times one scale, the smallest from 0.2 to 40 that reaches the size. The command line tool writes the recording as NBC3 when none does, or when NBC3 already reaches the size with weights that start at frame 109. The file it then writes has them from frame 1 on and is smaller, by about 2% with 1000 frames and by up to 11% with fewer than 150.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../api/" class="md-footer__link md-footer__link--prev" aria-label="Previous: API">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                API
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../questions/" class="md-footer__link md-footer__link--next" aria-label="Next: Questions">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Questions
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.footer", "navigation.sections"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
